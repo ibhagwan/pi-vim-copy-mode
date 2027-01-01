@@ -9,6 +9,7 @@ import { clamp, type Pos, selectedSpans, type State } from "./engine.js";
 import { findTranscriptBox, plainLines } from "./transcript.js";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const EMPTY_PASTES: ReadonlySet<number> = new Set();
 
 /** Map a UTF-16 offset in a plain line to its terminal display column. */
 export function columnAt(line: string, index: number): number {
@@ -131,8 +132,16 @@ export function decorateScreen(
 
   const line = Math.max(0, Math.min(plain.length - 1, decoration.cursor.line));
   const wanted = { line, col: Math.max(0, decoration.cursor.col) };
-  const cursor = clamp({ lines: plain, cursor: wanted }, wanted);
-  const buf = { lines: plain, cursor, measure: visibleWidth };
+  const cursor = clamp(
+    { lines: plain, cursor: wanted, pastes: EMPTY_PASTES },
+    wanted,
+  );
+  const buf = {
+    lines: plain,
+    cursor,
+    pastes: EMPTY_PASTES,
+    measure: visibleWidth,
+  };
   const spans = selectedSpans(decoration.state, buf);
 
   const minX = Math.max(box.rect.x, box.clip.x);

@@ -196,6 +196,16 @@ test("reapplies styling after an ANSI reset inside a selection", () => {
   expect(stripTerminalSequences(out[0])).toBe("hello world");
 });
 
+
+test("treats literal paste-marker text in the transcript as ordinary characters", () => {
+  const screen = ["[paste #1] x"];
+  const out = decorateScreen(screen, layoutOf(screen), {
+    state: visual(0, 0),
+    cursor: { line: 0, col: 1 },
+  });
+  expect(out[0]).toBe("\x1b[7m[\x1b[4mp\x1b[24m\x1b[27maste #1] x");
+});
+
 test("skips image rows and clamps out-of-range cursors safely", () => {
   const image = "\x1b_Ga=T;AAAA\x1b\\";
   const layout = layoutOf([image, "text"]);
