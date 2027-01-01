@@ -5,7 +5,7 @@
  */
 
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { clamp, type Pos, selectedSpans, type State } from "./engine.js";
+import { clamp, type Pos, type State, selectedSpans } from "./engine.js";
 import { findTranscriptBox, plainLines } from "./transcript.js";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -53,10 +53,7 @@ const UNDERLINE_RESETS = new Set([
   NO_UNDERLINE,
   "\x1b_pi:/fc\x07",
 ]);
-const BOTH_RESETS = new Set([
-  ...REVERSE_RESETS,
-  ...UNDERLINE_RESETS,
-]);
+const BOTH_RESETS = new Set([...REVERSE_RESETS, ...UNDERLINE_RESETS]);
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escapes
 const ESCAPE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[_\]P][^\x07\x1b]*(?:\x07|\x1b\\))/y;
@@ -145,7 +142,10 @@ export function decorateScreen(
   const spans = selectedSpans(decoration.state, buf);
 
   const minX = Math.max(box.rect.x, box.clip.x);
-  const maxX = Math.min(box.rect.x + box.rect.width, box.clip.x + box.clip.width);
+  const maxX = Math.min(
+    box.rect.x + box.rect.width,
+    box.clip.x + box.clip.width,
+  );
   const minY = Math.max(box.rect.y, box.clip.y);
   const maxY = Math.min(
     box.rect.y + box.rect.height,
@@ -163,7 +163,7 @@ export function decorateScreen(
     const row = out[screenRow];
     if (row === undefined || isImageRow(row)) continue;
     const text = plain[span.line];
-    let startCol = columnAt(text, span.start);
+    const startCol = columnAt(text, span.start);
     let endCol = columnAt(text, span.end);
     if (span.eol && endCol <= startCol) endCol = startCol + 1;
     const x1 = Math.max(minX, box.rect.x + startCol);

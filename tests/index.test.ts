@@ -137,7 +137,7 @@ function harness(options: HarnessOptions = {}) {
   >();
   const widgets = new Map<string, unknown>();
   const copies: string[] = [];
-  let renders = 0;
+  const renders = 0;
   let toolsExpanded = false;
   let shortcutRegistrations = 0;
   let start: ((event: unknown, ctx: unknown) => void) | undefined;
@@ -155,11 +155,7 @@ function harness(options: HarnessOptions = {}) {
     setStatus(key: string, text: string | undefined) {
       statuses.push({ key, text });
     },
-    setWidget(
-      key: string,
-      content: unknown,
-      _options?: unknown,
-    ) {
+    setWidget(key: string, content: unknown, _options?: unknown) {
       if (content === undefined) {
         widgets.delete(key);
         return;

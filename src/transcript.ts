@@ -41,10 +41,7 @@ export type TranscriptView = {
 };
 
 export type TranscriptError =
-  | "regular"
-  | "unsupported"
-  | "empty"
-  | "unavailable";
+  "regular" | "unsupported" | "empty" | "unavailable";
 
 export type TranscriptRead =
   | { view: TranscriptView; error?: undefined }
@@ -136,7 +133,9 @@ export function findTranscriptBox(layout: unknown): TranscriptBox | undefined {
   const boxes: LayoutBoxLike[] = [];
   if (!collectBoxes(root, boxes)) return undefined;
   const candidates = boxes.filter(
-    (box): box is LayoutBoxLike & {
+    (
+      box,
+    ): box is LayoutBoxLike & {
       scrollView: ScrollViewLike;
       scrollContentLines: readonly string[];
     } =>

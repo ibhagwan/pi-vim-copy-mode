@@ -113,7 +113,10 @@ export class CopyMode {
     if (this.activeState) return true;
     const reading = this.host.read();
     if (reading.error !== undefined || !reading.view) {
-      this.host.notify(reading.error ?? "The transcript is unavailable.", "warning");
+      this.host.notify(
+        reading.error ?? "The transcript is unavailable.",
+        "warning",
+      );
       return false;
     }
     const view = reading.view;
@@ -126,10 +129,7 @@ export class CopyMode {
     this.pasting = false;
     const top = Math.max(0, Math.floor(view.scrollTop));
     const height = Math.max(1, Math.floor(view.viewportHeight));
-    const row = Math.max(
-      0,
-      Math.min(view.lines.length - 1, top + height - 1),
-    );
+    const row = Math.max(0, Math.min(view.lines.length - 1, top + height - 1));
     const wanted = { line: row, col: 0 };
     this.cursor = clamp(
       { lines: view.lines, cursor: wanted, pastes: EMPTY_PASTES },
@@ -179,15 +179,8 @@ export class CopyMode {
     }
 
     const text = printable(data);
-    if (
-      text !== undefined &&
-      this.state.keys.length === 0 &&
-      text === ":"
-    ) {
-      this.host.notify(
-        "Ex commands aren't supported in copy mode.",
-        "info",
-      );
+    if (text !== undefined && this.state.keys.length === 0 && text === ":") {
+      this.host.notify("Ex commands aren't supported in copy mode.", "info");
       this.finish(view);
       return true;
     }
@@ -215,7 +208,10 @@ export class CopyMode {
   private readView(): TranscriptView | undefined {
     const reading = this.host.read();
     if (reading.error !== undefined || !reading.view) {
-      this.host.notify(reading.error ?? "The transcript is unavailable.", "warning");
+      this.host.notify(
+        reading.error ?? "The transcript is unavailable.",
+        "warning",
+      );
       this.exit();
       return undefined;
     }
@@ -228,10 +224,7 @@ export class CopyMode {
   }
 
   private clampCursor(view: TranscriptView): void {
-    const line = Math.max(
-      0,
-      Math.min(view.lines.length - 1, this.cursor.line),
-    );
+    const line = Math.max(0, Math.min(view.lines.length - 1, this.cursor.line));
     const wanted = { line, col: Math.max(0, this.cursor.col) };
     this.cursor = clamp(
       { lines: view.lines, cursor: wanted, pastes: EMPTY_PASTES },
@@ -261,11 +254,7 @@ export class CopyMode {
     return undefined;
   }
 
-  private handleQuery(
-    view: TranscriptView,
-    buf: Buffer,
-    data: string,
-  ): void {
+  private handleQuery(view: TranscriptView, buf: Buffer, data: string): void {
     let result: ReturnType<typeof searchInput>;
     if (isEscape(data)) {
       result = searchInput(this.state, "cancel", buf);
@@ -362,10 +351,7 @@ export class CopyMode {
             this.host.fold(effect.action, Boolean(effect.all));
           } else if (!this.foldWarned) {
             this.foldWarned = true;
-            this.host.notify(
-              "Folds aren't supported in copy mode.",
-              "warning",
-            );
+            this.host.notify("Folds aren't supported in copy mode.", "warning");
           }
           break;
         default:

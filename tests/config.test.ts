@@ -20,9 +20,9 @@ test("reads one key or an array for copy-mode.enter", () => {
   expect(parseEntryKeys({ [ENTER_ACTION]: "ctrl+shift+v" })).toEqual([
     "ctrl+shift+v",
   ]);
-  expect(
-    parseEntryKeys({ [ENTER_ACTION]: ["alt+v", "ctrl+shift+v"] }),
-  ).toEqual(["alt+v", "ctrl+shift+v"]);
+  expect(parseEntryKeys({ [ENTER_ACTION]: ["alt+v", "ctrl+shift+v"] })).toEqual(
+    ["alt+v", "ctrl+shift+v"],
+  );
   expect(parseEntryKeys({ "other.action": "ctrl+x" })).toBeUndefined();
 });
 

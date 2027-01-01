@@ -108,7 +108,8 @@ test("reads fullscreen transcript lines, viewport, and scrollTo with follow disa
   });
   const got = readTranscript(tuiOf(layout));
   expect(got.error).toBeUndefined();
-  const view = got.view!;
+  if (!got.view) throw new Error("expected a transcript view");
+  const view = got.view;
   expect(view.styled).toEqual(["\x1b[32malpha\x1b[0m  ", "beta  "]);
   expect(view.lines).toEqual(["alpha", "beta"]);
   expect(view.scrollTop).toBe(3);
@@ -159,9 +160,7 @@ test("rejects malformed scroll view declarations", () => {
   // A primary scroll view that does not match the box is unsupported.
   const other = fakeScroll();
   expect(
-    readTranscript(
-      tuiOf({ ...layout, primaryScrollView: other }),
-    ),
+    readTranscript(tuiOf({ ...layout, primaryScrollView: other })),
   ).toEqual({ error: "unsupported" });
 
   // Invalid lines array.

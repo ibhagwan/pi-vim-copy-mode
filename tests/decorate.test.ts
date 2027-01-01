@@ -68,11 +68,23 @@ test("columnAt maps UTF-16 offsets to terminal columns, including wide graphemes
 test("returns the original screen unchanged when inactive or layout is missing", () => {
   const screen = ["hello", "world"];
   expect(decorateScreen(screen, undefined, undefined)).toBe(screen);
-  expect(decorateScreen(screen, undefined, { state: normal(), cursor: { line: 0, col: 0 } })).toBe(screen);
+  expect(
+    decorateScreen(screen, undefined, {
+      state: normal(),
+      cursor: { line: 0, col: 0 },
+    }),
+  ).toBe(screen);
   const layout = layoutOf(screen);
   expect(decorateScreen(screen, layout, undefined)).toBe(screen);
-  const bad = { root: { rect: rect(0, 0, 1, 1), clip: rect(0, 0, 1, 1), children: [] } };
-  expect(decorateScreen(screen, bad, { state: normal(), cursor: { line: 0, col: 0 } })).toBe(screen);
+  const bad = {
+    root: { rect: rect(0, 0, 1, 1), clip: rect(0, 0, 1, 1), children: [] },
+  };
+  expect(
+    decorateScreen(screen, bad, {
+      state: normal(),
+      cursor: { line: 0, col: 0 },
+    }),
+  ).toBe(screen);
 });
 
 test("highlights a character visual selection in reverse and underlines the cursor inside it", () => {
@@ -196,7 +208,6 @@ test("reapplies styling after an ANSI reset inside a selection", () => {
   expect(stripTerminalSequences(out[0])).toBe("hello world");
 });
 
-
 test("treats literal paste-marker text in the transcript as ordinary characters", () => {
   const screen = ["[paste #1] x"];
   const out = decorateScreen(screen, layoutOf(screen), {
@@ -209,11 +220,10 @@ test("treats literal paste-marker text in the transcript as ordinary characters"
 test("skips image rows and clamps out-of-range cursors safely", () => {
   const image = "\x1b_Ga=T;AAAA\x1b\\";
   const layout = layoutOf([image, "text"]);
-  const out = decorateScreen(
-    [image, "text"],
-    layout,
-    { state: visual(0, 0), cursor: { line: 99, col: 99 } },
-  );
+  const out = decorateScreen([image, "text"], layout, {
+    state: visual(0, 0),
+    cursor: { line: 99, col: 99 },
+  });
   expect(out[0]).toBe(image);
   expect(out[1]).toContain("\x1b[4m"); // cursor on the last line's last character
 });

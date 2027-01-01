@@ -132,9 +132,8 @@ function startSession(
       focused && "actionHandlers" in focused
         ? (focused as unknown as { actionHandlers?: unknown }).actionHandlers
         : undefined;
-    const toggle = handlers instanceof Map
-      ? handlers.get("app.thinking.toggle")
-      : undefined;
+    const toggle =
+      handlers instanceof Map ? handlers.get("app.thinking.toggle") : undefined;
     const settings = pi.getSettings?.() as
       | { hideThinkingBlock?: unknown }
       | undefined;
@@ -243,12 +242,8 @@ function startSession(
     if (decorationDispose || !tui || tui.mode !== "fullscreen") return;
     const proto = Object.getPrototypeOf(tui) as object | null;
     if (!proto) return;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      proto,
-      "applySelection",
-    );
-    const original =
-      descriptor?.value ?? Reflect.get(proto, "applySelection");
+    const descriptor = Object.getOwnPropertyDescriptor(proto, "applySelection");
+    const original = descriptor?.value ?? Reflect.get(proto, "applySelection");
     if (typeof original !== "function") return;
     const patched = function (
       this: object,
