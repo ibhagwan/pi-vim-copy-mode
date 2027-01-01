@@ -68,6 +68,20 @@ function isEscape(data: string): boolean {
   return matchesKey(data, "escape") || matchesKey(data, "ctrl+[");
 }
 
+const ARROW_MOTIONS = [
+  ["left", "h"],
+  ["down", "j"],
+  ["up", "k"],
+  ["right", "l"],
+] as const;
+
+function arrowMotion(data: string): string | undefined {
+  for (const [key, motion] of ARROW_MOTIONS) {
+    if (matchesKey(data, key)) return motion;
+  }
+  return undefined;
+}
+
 function isDestructive(effect: Effect): boolean {
   switch (effect.kind) {
     case "replace":
@@ -179,6 +193,12 @@ export class CopyMode {
     }
     if (matchesKey(data, "ctrl+c")) {
       this.exit();
+      return true;
+    }
+
+    const arrow = arrowMotion(data);
+    if (arrow !== undefined) {
+      this.perform(view, arrow);
       return true;
     }
 

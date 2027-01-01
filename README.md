@@ -91,6 +91,8 @@ The full `pi-vim-editor` engine is used: `h j k l`, counts, `w b e W B E`,
 backtick-quoted objects `` i` a` `` (and operators `y` with
 motions/objects/counts).
 
+Arrow keys move like `h` `j` `k` `l` in NORMAL and Visual modes.
+
 Because the buffer is the rendered transcript, one engine line is one
 visible screen row (soft wraps are row boundaries). Screen-row `gj/gk` are
 therefore equivalent to `j/k`.

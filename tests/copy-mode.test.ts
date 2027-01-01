@@ -429,3 +429,32 @@ test("forwards z folds to the host and warns once when unavailable", () => {
   ).toHaveLength(1);
   expect(withoutFold.copy.active).toBe(true);
 });
+
+test("support arrow keys in normal mode", () => {
+  const h = setup({
+    lines: ["alpha beta", "gamma delta", "epsilon zeta"],
+    height: 1,
+  });
+  h.copy.enter();
+  expect(h.copy.cursor).toEqual({ line: 0, col: 0 });
+  h.press("\x1b[B");
+  expect(h.copy.cursor).toEqual({ line: 1, col: 0 });
+  h.press("\x1b[C");
+  expect(h.copy.cursor).toEqual({ line: 1, col: 1 });
+  h.press("\x1b[A");
+  expect(h.copy.cursor).toEqual({ line: 0, col: 1 });
+  h.press("\x1b[D");
+  expect(h.copy.cursor).toEqual({ line: 0, col: 0 });
+  h.press("2", "\x1b[C");
+  expect(h.copy.cursor).toEqual({ line: 0, col: 2 });
+  h.press("\x1bOC");
+  expect(h.copy.cursor).toEqual({ line: 0, col: 3 });
+});
+
+test("support arrow keys in visual mode", () => {
+  const h = setup({ lines: ["alpha beta", "gamma delta"], height: 1 });
+  h.copy.enter();
+  h.press("v", "\x1b[C", "\x1b[C", "y");
+  expect(h.copies).toEqual([{ text: "alp", linewise: false }]);
+  expect(h.copy.active).toBe(true);
+});
