@@ -3,6 +3,7 @@ import {
   findTranscriptBox,
   plainLines,
   readTranscript,
+  transcriptCompatibilityIssue,
 } from "../src/transcript.ts";
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -209,4 +210,31 @@ test("reports unsupported when the transcript viewport is clipped to zero", () =
     clip: rect(0, 20, 40, 10),
   });
   expect(readTranscript(tuiOf(layout))).toEqual({ error: "unsupported" });
+});
+
+test("describes changed transcript API endpoints for compatibility warnings", () => {
+  const { layout, box } = layoutOf({});
+  expect(transcriptCompatibilityIssue(tuiOf(layout))).toBeUndefined();
+  expect(
+    transcriptCompatibilityIssue(tuiOf(layout, "regular")),
+  ).toBeUndefined();
+
+  expect(
+    transcriptCompatibilityIssue({ mode: "fullscreen", currentLayout: {} }),
+  ).toEqual({
+    endpoint: "TuiAltScreen.currentLayout.root",
+    detail: expect.stringContaining("root"),
+  });
+
+  const badBox = {
+    ...layout,
+    root: {
+      ...layout.root,
+      children: [{ ...box, scrollContentLines: ["ok", 3] }],
+    },
+  };
+  expect(transcriptCompatibilityIssue(tuiOf(badBox))).toEqual({
+    endpoint: "TuiAltScreen.currentLayout.root",
+    detail: expect.stringContaining("scrollContentLines"),
+  });
 });

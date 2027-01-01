@@ -8,6 +8,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
+  VERSION,
 } from "@earendil-works/pi-coding-agent";
 import {
   type Component,
@@ -20,23 +21,32 @@ import {
 } from "@earendil-works/pi-tui";
 import { type BorderEditor, bottomBorderWithLabel } from "./border.js";
 import { createClipboard, readCommands } from "./clipboard.js";
+import {
+  type CompatibilityIssue,
+  checkCompatibility,
+  checkEditorCompatibility,
+  formatCompatibilityWarning,
+  SUPPORTED_PI_RANGE,
+} from "./compat.js";
 import { loadEntryKeys } from "./config.js";
 import { CopyMode, type CopyModeHost } from "./copy-mode.js";
 import { decorateScreen } from "./decorate.js";
-import { readTranscript } from "./transcript.js";
+import { readTranscript, transcriptCompatibilityIssue } from "./transcript.js";
 
 export type ExtensionDeps = {
   getAgentDir(): string;
   copyToClipboard(text: string): Promise<void>;
   getNativeClipboard(): NativeClipboard | undefined;
   readCommands(): [string, string[]][];
+  piVersion: string;
 };
 
 const DEFAULT_DEPS: ExtensionDeps = {
   getAgentDir,
-  copyToClipboard,
   getNativeClipboard: () => getNativeClipboard(),
+  copyToClipboard,
   readCommands: () => readCommands(),
+  piVersion: VERSION,
 };
 
 const WIDGET_KEY = "pi-vim-copy-mode.surface";
@@ -106,6 +116,102 @@ function startSession(
   let toolsWarned = false;
   let thinkingWarned = false;
 
+  const seenIssues = new Set<string>();
+  const issueKey = (issue: CompatibilityIssue) =>
+    `${issue.required ? "required" : "optional"}:${issue.endpoint}`;
+
+  function notifyWarning(message: string): void {
+    const notify = (ui as unknown as { notify?: unknown }).notify;
+    if (typeof notify === "function") {
+      try {
+        (notify as (text: string, type: string) => void).call(
+          ui,
+          message,
+          "warning",
+        );
+        return;
+      } catch {
+        // Fall back to stderr only when Pi's notify API itself is unusable.
+      }
+    }
+    try {
+      console.warn(`[pi-vim-copy-mode] ${message}`);
+    } catch {
+      // No warning channel is available.
+    }
+  }
+
+  function reportIssues(
+    required: CompatibilityIssue[],
+    optional: CompatibilityIssue[],
+  ): void {
+    const freshRequired = required.filter(
+      (issue) => !seenIssues.has(issueKey(issue)),
+    );
+    const freshOptional = optional.filter(
+      (issue) => !seenIssues.has(issueKey(issue)),
+    );
+    if (freshRequired.length === 0 && freshOptional.length === 0) return;
+    for (const issue of [...freshRequired, ...freshOptional])
+      seenIssues.add(issueKey(issue));
+    const message = formatCompatibilityWarning({
+      piVersion: deps.piVersion,
+      supportedRange: SUPPORTED_PI_RANGE,
+      required: freshRequired,
+      optional: freshOptional,
+    });
+    if (message) notifyWarning(message);
+  }
+
+  function reportUnavailable(
+    endpoint: string,
+    detail: string,
+    required = true,
+  ): void {
+    const issue: CompatibilityIssue = { endpoint, detail, required };
+    reportIssues(required ? [issue] : [], required ? [] : [issue]);
+  }
+
+  let widgetInstalled = false;
+  const setWidgetHook = (ui as unknown as { setWidget?: unknown }).setWidget;
+  if (typeof setWidgetHook === "function") {
+    try {
+      (setWidgetHook as (...args: unknown[]) => void).call(
+        ui,
+        WIDGET_KEY,
+        (capturedTui: TUI) => {
+          tui = capturedTui;
+          return { render: () => [], invalidate() {} };
+        },
+      );
+      widgetInstalled = true;
+    } catch {
+      // Compatibility check below reports the missing capture surface.
+    }
+  }
+  const startupEditor = focusedComponent(tui);
+  const startupReport = checkCompatibility({
+    piVersion: deps.piVersion,
+    tui,
+    ui,
+    editor: isEditor(startupEditor) ? startupEditor : undefined,
+  });
+  reportIssues(startupReport.required, startupReport.optional);
+  if (startupReport.required.length > 0) {
+    if (widgetInstalled) {
+      try {
+        (setWidgetHook as (...args: unknown[]) => void).call(
+          ui,
+          WIDGET_KEY,
+          undefined,
+        );
+      } catch {
+        // UI is already going away.
+      }
+    }
+    return () => {};
+  }
+
   function foldTranscript(
     action: "open" | "close" | "toggle",
     all: boolean,
@@ -170,16 +276,27 @@ function startSession(
   }
 
   function captureViewport(editor: Component): void {
-    activeEditor = editor;
-    capturePrevious = Object.getOwnPropertyDescriptor(
-      editor,
-      "capturesViewportInput",
-    );
-    Object.defineProperty(editor, "capturesViewportInput", {
-      configurable: true,
-      enumerable: capturePrevious?.enumerable ?? false,
-      get: () => true,
-    });
+    try {
+      const previous = Object.getOwnPropertyDescriptor(
+        editor,
+        "capturesViewportInput",
+      );
+      Object.defineProperty(editor, "capturesViewportInput", {
+        configurable: true,
+        enumerable: previous?.enumerable ?? false,
+        get: () => true,
+      });
+      activeEditor = editor;
+      capturePrevious = previous;
+    } catch {
+      activeEditor = undefined;
+      capturePrevious = undefined;
+      reportUnavailable(
+        "Editor.capturesViewportInput",
+        "could not capture raw input from the prompt editor",
+        false,
+      );
+    }
   }
 
   function releaseViewport(): void {
@@ -208,7 +325,14 @@ function startSession(
   function installBorderLabel(editor: Component): void {
     releaseBorderLabel();
     const target = editor as unknown as BorderEditor;
-    if (typeof target.renderBottomBorder !== "function") return;
+    if (typeof target.renderBottomBorder !== "function") {
+      reportUnavailable(
+        "Editor.renderBottomBorder",
+        "bottom-border label disabled",
+        false,
+      );
+      return;
+    }
     const previous = Object.getOwnPropertyDescriptor(
       editor,
       "renderBottomBorder",
@@ -236,6 +360,11 @@ function startSession(
       borderInstalled = true;
     } catch {
       borderInstalled = false;
+      reportUnavailable(
+        "Editor.renderBottomBorder",
+        "could not patch the bottom border",
+        false,
+      );
     }
   }
 
@@ -265,11 +394,25 @@ function startSession(
             return { error: "Copy mode requires Pi's fullscreen TUI." };
           case "empty":
             return { error: "The transcript is empty." };
-          default:
+          default: {
+            const issue = transcriptCompatibilityIssue(tui);
+            if (!issue)
+              return {
+                error:
+                  "pi-vim-copy-mode can't read the transcript in this Pi version.",
+              };
+            const message = formatCompatibilityWarning({
+              piVersion: deps.piVersion,
+              supportedRange: SUPPORTED_PI_RANGE,
+              required: [{ ...issue, required: true }],
+              optional: [],
+            });
             return {
               error:
+                message ??
                 "pi-vim-copy-mode can't read the transcript in this Pi version.",
             };
+          }
         }
       }
       return { view: reading.view };
@@ -303,6 +446,7 @@ function startSession(
       installDecoration();
       const focused = focusedComponent(tui);
       if (focused && isEditor(focused)) {
+        reportIssues([], checkEditorCompatibility(focused));
         captureViewport(focused);
         installBorderLabel(focused);
       }
@@ -315,7 +459,13 @@ function startSession(
     if (!proto) return;
     const descriptor = Object.getOwnPropertyDescriptor(proto, "applySelection");
     const original = descriptor?.value ?? Reflect.get(proto, "applySelection");
-    if (typeof original !== "function") return;
+    if (typeof original !== "function") {
+      reportUnavailable(
+        "TuiAltScreen.prototype.applySelection",
+        "transcript decoration hook is missing",
+      );
+      return;
+    }
     const patched = function (
       this: object,
       screen: string[],
@@ -325,13 +475,18 @@ function startSession(
       const base = original.call(this, screen, nextLayout) as string[];
       const decoration = copyMode.decoration();
       if (!decoration) return base;
-      const target = this as { getShowHardwareCursor?: () => boolean };
-      let hardwareCursor = true;
+      const target = this as {
+        getShowHardwareCursor?: () => boolean;
+        extractCursorPosition?: unknown;
+      };
+      let hardwareCursor = false;
       try {
-        if (typeof target.getShowHardwareCursor === "function")
-          hardwareCursor = target.getShowHardwareCursor();
+        hardwareCursor =
+          typeof target.getShowHardwareCursor === "function" &&
+          typeof target.extractCursorPosition === "function" &&
+          target.getShowHardwareCursor() === true;
       } catch {
-        hardwareCursor = true;
+        hardwareCursor = false;
       }
       return decorateScreen(base, nextLayout, decoration, { hardwareCursor });
     };
@@ -341,6 +496,10 @@ function startSession(
         value: patched,
       });
     } catch {
+      reportUnavailable(
+        "TuiAltScreen.prototype.applySelection",
+        "could not install the transcript decoration hook",
+      );
       return;
     }
     const installedProto = proto;
@@ -381,14 +540,6 @@ function startSession(
     if (focusedComponent(tui) !== activeEditor) return undefined;
     copyMode.handleInput(data);
     return { consume: true };
-  });
-
-  ui.setWidget(WIDGET_KEY, (capturedTui) => {
-    tui = capturedTui;
-    return {
-      render: () => [],
-      invalidate() {},
-    };
   });
 
   let disposed = false;

@@ -91,6 +91,10 @@ class FakeAltScreen {
   getShowHardwareCursor() {
     return this.showHardware;
   }
+
+  extractCursorPosition() {
+    return null;
+  }
 }
 
 type FakeEditor = {
@@ -134,6 +138,8 @@ function makeEditor(): FakeEditor {
 type HarnessOptions = {
   lines?: string[];
   mode?: "fullscreen" | "regular";
+  piVersion?: string;
+  tuiSetup?: (tui: FakeAltScreen) => void;
   keybindings?: string | null;
   viewportHeight?: number;
   scrollTop?: number;
@@ -155,6 +161,7 @@ function harness(options: HarnessOptions = {}) {
   const editor = makeEditor();
   const tui = new FakeAltScreen(layout, editor);
   tui.mode = options.mode ?? "fullscreen";
+  options.tuiSetup?.(tui);
 
   const notes: { text: string; type?: string }[] = [];
   const statuses: { key: string; text: string | undefined }[] = [];
@@ -223,6 +230,7 @@ function harness(options: HarnessOptions = {}) {
     },
     getNativeClipboard: () => undefined,
     readCommands: () => [],
+    ...(options.piVersion ? { piVersion: options.piVersion } : {}),
   });
   extension(pi);
   start?.({}, { mode: "tui", ui });
@@ -380,10 +388,13 @@ test("regular mode and unsupported layouts refuse with a warning", () => {
     unsupported.tui.currentLayout = undefined;
     expect(unsupported.emit("\x1bv")).toEqual({ consume: true });
     expect(unsupported.statuses).toEqual([]);
-    expect(unsupported.notes.at(-1)).toEqual({
-      text: "pi-vim-copy-mode can't read the transcript in this Pi version.",
-      type: "warning",
-    });
+    expect(unsupported.notes.at(-1)?.type).toBe("warning");
+    expect(unsupported.notes.at(-1)?.text).toContain(
+      "incompatible with Pi 1.12.0",
+    );
+    expect(unsupported.notes.at(-1)?.text).toContain(
+      "TuiAltScreen.currentLayout",
+    );
   } finally {
     unsupported.cleanup();
     rmSync(unsupported.dir, { recursive: true, force: true });
@@ -529,6 +540,48 @@ test("falls back to the software cursor when hardware cursor is disabled", () =>
     const out = h.tui.applySelection(["alpha", "beta"], h.layout);
     expect(out[1]).toContain("\x1b[7m\x1b[4m");
     expect(out[1]).not.toContain(CURSOR_MARKER);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("warns in the UI and disables copy mode for an incompatible Pi version", () => {
+  const h = harness({ piVersion: "2.0.0" });
+  try {
+    expect(h.notes).toContainEqual({
+      text: expect.stringContaining("incompatible with Pi 2.0.0"),
+      type: "warning",
+    });
+    expect(h.notes.some((n) => n.text.includes("Pi.version"))).toBe(true);
+    expect(h.emit("\x1bv")).toBeUndefined();
+    expect(h.listeners.size).toBe(0);
+    expect(h.widgets.size).toBe(0);
+    expect(h.border()).not.toContain("COPY MODE");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("warns and disables copy mode when a required upstream API disappears", () => {
+  const h = harness({
+    tuiSetup: (tui) => {
+      Object.defineProperty(tui, "getFocusedComponent", {
+        value: undefined,
+        configurable: true,
+      });
+    },
+  });
+  try {
+    expect(h.notes).toContainEqual({
+      text: expect.stringContaining("incompatible with Pi"),
+      type: "warning",
+    });
+    expect(
+      h.notes.some((n) => n.text.includes("TuiAltScreen.getFocusedComponent")),
+    ).toBe(true);
+    expect(h.emit("\x1bv")).toBeUndefined();
+    expect(h.listeners.size).toBe(0);
+    expect(h.widgets.size).toBe(0);
   } finally {
     h.cleanup();
   }

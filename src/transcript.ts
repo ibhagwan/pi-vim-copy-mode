@@ -123,15 +123,46 @@ function collectBoxes(
   return true;
 }
 
-/** Locate the primary transcript scroll box, or undefined if the layout is unusable. */
-export function findTranscriptBox(layout: unknown): TranscriptBox | undefined {
-  if (!isRecord(layout)) return undefined;
+export type TranscriptCompatibilityIssue = { endpoint: string; detail: string };
+
+type LocatedBox =
+  | {
+      ok: true;
+      box: LayoutBoxLike;
+      scrollView: ScrollViewLike;
+      lines: readonly string[];
+    }
+  | { ok: false; endpoint: string; detail: string };
+
+function locateTranscriptBox(layout: unknown): LocatedBox {
+  if (!isRecord(layout))
+    return {
+      ok: false,
+      endpoint: "TuiAltScreen.currentLayout",
+      detail: "currentLayout is missing or not an object",
+    };
   const primaryRaw = layout.primaryScrollView;
-  if (primaryRaw !== undefined && !isScrollView(primaryRaw)) return undefined;
+  if (primaryRaw !== undefined && !isScrollView(primaryRaw))
+    return {
+      ok: false,
+      endpoint: "TuiAltScreen.currentLayout.primaryScrollView",
+      detail: "primaryScrollView shape changed",
+    };
   const root = layout.root;
-  if (root === undefined) return undefined;
+  if (root === undefined)
+    return {
+      ok: false,
+      endpoint: "TuiAltScreen.currentLayout.root",
+      detail: "layout root box is missing",
+    };
   const boxes: LayoutBoxLike[] = [];
-  if (!collectBoxes(root, boxes)) return undefined;
+  if (!collectBoxes(root, boxes))
+    return {
+      ok: false,
+      endpoint: "TuiAltScreen.currentLayout.root",
+      detail:
+        "layout box shape changed (expected rect, clip, children, scrollView, scrollContentLines)",
+    };
   const candidates = boxes.filter(
     (
       box,
@@ -145,19 +176,42 @@ export function findTranscriptBox(layout: unknown): TranscriptBox | undefined {
   );
   if (primaryRaw !== undefined) {
     const match = candidates.find((box) => box.scrollView === primaryRaw);
-    if (!match) return undefined;
+    if (!match)
+      return {
+        ok: false,
+        endpoint: "TuiAltScreen.currentLayout.primaryScrollView",
+        detail: "no primary scroll box with scrollContentLines",
+      };
     return {
+      ok: true,
       box: match,
       scrollView: match.scrollView,
       lines: match.scrollContentLines,
     };
   }
   const first = candidates[0];
-  if (!first) return undefined;
+  if (!first)
+    return {
+      ok: false,
+      endpoint: "TuiAltScreen.currentLayout.root.scrollContentLines",
+      detail: "no scroll box with rendered transcript lines",
+    };
   return {
+    ok: true,
     box: first,
     scrollView: first.scrollView,
     lines: first.scrollContentLines,
+  };
+}
+
+/** Locate the primary transcript scroll box, or undefined if the layout is unusable. */
+export function findTranscriptBox(layout: unknown): TranscriptBox | undefined {
+  const located = locateTranscriptBox(layout);
+  if (!located.ok) return undefined;
+  return {
+    box: located.box,
+    scrollView: located.scrollView,
+    lines: located.lines,
   };
 }
 
@@ -178,22 +232,81 @@ function viewportOf(box: LayoutBoxLike): Rect {
   };
 }
 
+type InspectedTranscript =
+  | {
+      ok: true;
+      box: LayoutBoxLike;
+      scrollView: ScrollViewLike;
+      lines: readonly string[];
+    }
+  | {
+      ok: false;
+      error: TranscriptError;
+      endpoint?: string;
+      detail?: string;
+    };
+
+function inspectTranscript(tui: unknown): InspectedTranscript {
+  if (!isRecord(tui))
+    return {
+      ok: false,
+      error: "unsupported",
+      endpoint: "TuiAltScreen",
+      detail: "TUI reference is missing",
+    };
+  const mode = tui.mode;
+  if (mode === "regular") return { ok: false, error: "regular" };
+  if (mode !== "fullscreen")
+    return {
+      ok: false,
+      error: "unsupported",
+      endpoint: "TuiAltScreen.mode",
+      detail: `expected "fullscreen", got ${JSON.stringify(mode)}`,
+    };
+  const located = locateTranscriptBox(tui.currentLayout);
+  if (!located.ok)
+    return {
+      ok: false,
+      error: "unsupported",
+      endpoint: located.endpoint,
+      detail: located.detail,
+    };
+  const viewport = viewportOf(located.box);
+  if (viewport.width <= 0 || viewport.height <= 0)
+    return {
+      ok: false,
+      error: "unsupported",
+      endpoint: "TuiAltScreen.currentLayout.root.rect/clip",
+      detail: "transcript viewport is empty",
+    };
+  if (located.lines.length === 0) return { ok: false, error: "empty" };
+  return {
+    ok: true,
+    box: located.box,
+    scrollView: located.scrollView,
+    lines: located.lines,
+  };
+}
+
+/** Explain the changed transcript API endpoint, if the surface is incompatible. */
+export function transcriptCompatibilityIssue(
+  tui: unknown,
+): TranscriptCompatibilityIssue | undefined {
+  const inspected = inspectTranscript(tui);
+  if (inspected.ok || inspected.error !== "unsupported") return undefined;
+  return {
+    endpoint: inspected.endpoint ?? "TuiAltScreen.currentLayout",
+    detail: inspected.detail ?? "transcript layout API changed",
+  };
+}
+
 /** Read the current fullscreen transcript, or explain why it isn't available. */
 export function readTranscript(tui: unknown): TranscriptRead {
-  if (!isRecord(tui)) return { error: "unsupported" };
-  const mode = tui.mode;
-  if (mode === "regular") return { error: "regular" };
-  if (mode !== "fullscreen") return { error: "unsupported" };
-  const layout = tui.currentLayout;
-  const found = findTranscriptBox(layout);
-  if (!found) return { error: "unsupported" };
-  const viewport = viewportOf(found.box);
-  if (viewport.width <= 0 || viewport.height <= 0)
-    return { error: "unsupported" };
-  if (found.lines.length === 0) return { error: "empty" };
-  const styled = found.lines;
+  const inspected = inspectTranscript(tui);
+  if (!inspected.ok) return { error: inspected.error };
+  const styled = inspected.lines;
   const lines = plainLines(styled);
-  const { scrollView } = found;
+  const { scrollView } = inspected;
   const view: TranscriptView = {
     styled,
     lines,

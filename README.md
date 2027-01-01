@@ -48,6 +48,28 @@ Copy mode registers exactly one keybinding action, read from
 All keys **inside** copy mode are the normal `pi-vim-editor` Vim keys and are
 not remapped through `keybindings.json`.
 
+## Compatibility safety checks
+
+Copy mode depends on Pi internals that are not a stable public API today
+(`TuiAltScreen.currentLayout`, `applySelection`, cursor markers,
+`Editor.renderBottomBorder`, and related hooks). At session start the
+extension checks:
+
+- Pi version: supported range `>=1.8.0 <2.0.0`.
+- Required endpoints: `TuiAltScreen` / `TuiAltScreen.getFocusedComponent` /
+  `TuiAltScreen.hasOverlay` / `TuiAltScreen.prototype.applySelection`,
+  transcript layout (`currentLayout` → primary scroll view →
+  `scrollContentLines`), and `ExtensionUIContext.onTerminalInput`/`setWidget`.
+- Optional endpoints: hardware cursor (`getShowHardwareCursor`,
+  `extractCursorPosition`), `requestImmediateRender`, and editor border APIs.
+
+If a required endpoint is missing or changed, a warning naming the Pi version
+and changed endpoint(s) is shown and copy mode is disabled. If only optional
+endpoints changed, a warning is shown and the affected feature degrades (for
+example software cursor instead of hardware cursor) while copy mode remains
+usable. The same check runs again if a transcript-layout change is only
+discovered when entering copy mode.
+
 ## Usage
 
 Press `alt+v` (or your configured key) with the prompt focused to enter copy
