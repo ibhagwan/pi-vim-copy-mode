@@ -3,6 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  Editor,
+  stripTerminalSequences,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { createExtension } from "../src/index.ts";
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -86,6 +91,8 @@ type FakeEditor = {
   focused: boolean;
   capturesViewportInput: boolean;
   inputs: string[];
+  borderColor(text: string): string;
+  renderBottomBorder(width: number, hidden?: number): string;
   getText(): string;
   setText(text: string): void;
   handleInput(data: string): void;
@@ -99,6 +106,14 @@ function makeEditor(): FakeEditor {
     focused: true,
     capturesViewportInput: false,
     inputs: [],
+    borderColor: (text: string) => `\x1b[36m${text}\x1b[39m`,
+    renderBottomBorder(width: number, hidden = 0) {
+      return Editor.prototype.renderBottomBorder.call(
+        this as never,
+        width,
+        hidden,
+      );
+    },
     getText: () => "",
     setText: () => {},
     handleInput(data) {
@@ -170,7 +185,9 @@ function harness(options: HarnessOptions = {}) {
         widgets.set(key, component);
       } else widgets.set(key, content);
     },
-    theme: {},
+    theme: {
+      fg: (_color: string, text: string) => `\x1b[35m${text}\x1b[39m`,
+    },
     ...(options.ui?.getToolsExpanded
       ? {
           getToolsExpanded: options.ui.getToolsExpanded,
@@ -220,6 +237,8 @@ function harness(options: HarnessOptions = {}) {
     shutdown?.({ reason: "quit" }, { mode: "tui", ui });
     rmSync(dir, { recursive: true, force: true });
   };
+  const border = (width = 80, hidden = 0) =>
+    stripTerminalSequences(editor.renderBottomBorder(width, hidden));
   return {
     dir,
     lines,
@@ -233,6 +252,7 @@ function harness(options: HarnessOptions = {}) {
     widgets,
     copies,
     emit,
+    border,
     cleanup,
     shutdown: () => shutdown?.({ reason: "quit" }, { mode: "tui", ui }),
     originalApply,
@@ -251,12 +271,12 @@ function harness(options: HarnessOptions = {}) {
 
 test("loads with default alt+v, decorates the transcript, copies, and cleans up", async () => {
   const h = harness();
+  const originalBorder = h.editor.renderBottomBorder;
   try {
     expect(h.emit("\x1bv")).toEqual({ consume: true });
-    expect(h.statuses.at(-1)).toEqual({
-      key: "pi-vim-copy-mode",
-      text: "COPY MODE · NORMAL",
-    });
+    expect(h.statuses).toEqual([]);
+    expect(h.border().startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
+    expect(visibleWidth(h.editor.renderBottomBorder(80, 0))).toBe(80);
     expect(h.editor.capturesViewportInput).toBe(true);
     // Cursor starts on the bottom visible line and is drawn by the patched
     // applySelection.
@@ -269,15 +289,16 @@ test("loads with default alt+v, decorates the transcript, copies, and cleans up"
     // Visual select one character and copy.
     h.emit("v");
     h.emit("l");
-    expect(h.statuses.at(-1)?.text).toBe("COPY MODE · VISUAL");
+    expect(h.border().startsWith("─ COPY MODE · VISUAL ─")).toBe(true);
     h.emit("y");
     await Bun.sleep(0);
     expect(h.copies).toEqual(["be"]);
-    expect(h.statuses.at(-1)?.text).toBe("COPY MODE · NORMAL");
+    expect(h.border().startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
     expect(h.editor.capturesViewportInput).toBe(true);
 
     h.emit("\x1b");
-    expect(h.statuses.at(-1)?.text).toBeUndefined();
+    expect(h.border()).toBe("─".repeat(80));
+    expect(h.editor.renderBottomBorder).toBe(originalBorder);
     expect(h.editor.capturesViewportInput).toBe(false);
     expect(h.tui.applySelection(screen, h.layout)).toBe(screen);
     expect(h.editor.inputs).toEqual([]);
@@ -300,8 +321,9 @@ test("reads copy-mode.enter from keybindings.json and defaults only when absent"
     expect(custom.emit("\x1bv")).toBeUndefined();
     expect(custom.statuses).toEqual([]);
     expect(custom.editor.capturesViewportInput).toBe(false);
+    expect(custom.border()).not.toContain("COPY MODE");
     expect(custom.emit("\x1bz")).toEqual({ consume: true });
-    expect(custom.statuses.at(-1)?.text).toBe("COPY MODE · NORMAL");
+    expect(custom.border().startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
   } finally {
     custom.cleanup();
     rmSync(custom.dir, { recursive: true, force: true });
@@ -313,6 +335,7 @@ test("reads copy-mode.enter from keybindings.json and defaults only when absent"
   try {
     expect(disabled.emit("\x1bv")).toBeUndefined();
     expect(disabled.statuses).toEqual([]);
+    expect(disabled.border()).not.toContain("COPY MODE");
   } finally {
     disabled.cleanup();
     rmSync(disabled.dir, { recursive: true, force: true });
@@ -324,6 +347,7 @@ test("reads copy-mode.enter from keybindings.json and defaults only when absent"
       true,
     );
     expect(bad.emit("\x1bv")).toEqual({ consume: true });
+    expect(bad.border().startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
   } finally {
     bad.cleanup();
     rmSync(bad.dir, { recursive: true, force: true });
@@ -390,14 +414,17 @@ test("passes input to a focused overlay and resumes when the editor regains focu
 
 test("session shutdown exits copy mode and restores all hooks", () => {
   const h = harness();
+  const originalBorder = h.editor.renderBottomBorder;
   try {
     h.emit("\x1bv");
-    expect(h.statuses.at(-1)?.text).toBe("COPY MODE · NORMAL");
+    expect(h.border().startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
     h.shutdown();
     expect(h.listeners.size).toBe(0);
     expect(h.widgets.size).toBe(0);
-    expect(h.statuses.at(-1)?.text).toBeUndefined();
+    expect(h.statuses).toEqual([]);
     expect(h.editor.capturesViewportInput).toBe(false);
+    expect(h.editor.renderBottomBorder).toBe(originalBorder);
+    expect(h.border()).toBe("─".repeat(80));
     expect(FakeAltScreen.prototype.applySelection).toBe(h.originalApply);
   } finally {
     rmSync(h.dir, { recursive: true, force: true });
@@ -454,6 +481,35 @@ test("requests immediate renders while copy mode handles keys", () => {
     const afterEnter = h.tui.immediateRenders;
     h.emit("w");
     expect(h.tui.immediateRenders).toBeGreaterThan(afterEnter);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("paints the copy-mode label in the editor's bottom-left border", () => {
+  const h = harness();
+  const original = h.editor.renderBottomBorder;
+  try {
+    h.emit("\x1bv");
+    expect(h.statuses).toEqual([]);
+    expect(h.editor.renderBottomBorder).not.toBe(original);
+    const line = h.editor.renderBottomBorder(60, 3);
+    expect(visibleWidth(line)).toBe(60);
+    const text = stripTerminalSequences(line);
+    expect(text.startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
+    expect(text).toContain("↓ 3 more");
+    h.emit("v");
+    expect(h.border(60).startsWith("─ COPY MODE · VISUAL ─")).toBe(true);
+    h.emit("\x1b");
+    expect(h.border(60).startsWith("─ COPY MODE · NORMAL ─")).toBe(true);
+    h.emit("\x1b");
+    expect(h.editor.renderBottomBorder).toBe(original);
+    expect(h.border(60)).toBe("─".repeat(60));
+    // Narrow widths preserve the raw border without overflowing.
+    h.emit("\x1bv");
+    const narrow = h.editor.renderBottomBorder(12, 0);
+    expect(visibleWidth(narrow)).toBe(12);
+    expect(stripTerminalSequences(narrow)).not.toContain("COPY MODE");
   } finally {
     h.cleanup();
   }

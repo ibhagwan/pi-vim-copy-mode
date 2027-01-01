@@ -18,6 +18,7 @@ import {
   type NativeClipboard,
   type TUI,
 } from "@earendil-works/pi-tui";
+import { type BorderEditor, bottomBorderWithLabel } from "./border.js";
 import { createClipboard, readCommands } from "./clipboard.js";
 import { loadEntryKeys } from "./config.js";
 import { CopyMode, type CopyModeHost } from "./copy-mode.js";
@@ -38,7 +39,6 @@ const DEFAULT_DEPS: ExtensionDeps = {
   readCommands: () => readCommands(),
 };
 
-const STATUS_KEY = "pi-vim-copy-mode";
 const WIDGET_KEY = "pi-vim-copy-mode.surface";
 
 function focusedComponent(tui: TUI | undefined): Component | null {
@@ -99,6 +99,9 @@ function startSession(
   let tui: TUI | undefined;
   let activeEditor: Component | undefined;
   let capturePrevious: PropertyDescriptor | undefined;
+  let borderEditor: BorderEditor | undefined;
+  let borderPrevious: PropertyDescriptor | undefined;
+  let borderInstalled = false;
   let decorationDispose: (() => void) | undefined;
   let toolsWarned = false;
   let thinkingWarned = false;
@@ -194,6 +197,65 @@ function startSession(
     }
   }
 
+  function paintLabel(label: string): string {
+    const theme = ui.theme as unknown as
+      | { fg?: (color: string, text: string) => string }
+      | undefined;
+    const text = ` ${label} `;
+    return typeof theme?.fg === "function" ? theme.fg("accent", text) : text;
+  }
+
+  function installBorderLabel(editor: Component): void {
+    releaseBorderLabel();
+    const target = editor as unknown as BorderEditor;
+    if (typeof target.renderBottomBorder !== "function") return;
+    const previous = Object.getOwnPropertyDescriptor(
+      editor,
+      "renderBottomBorder",
+    );
+    const original = target.renderBottomBorder;
+    const patched = function (
+      this: BorderEditor,
+      width: number,
+      hidden: number,
+    ): string {
+      const label = copyMode.status();
+      if (!label) return original.call(this, width, hidden);
+      return (
+        bottomBorderWithLabel(this, width, hidden, paintLabel(label)) ??
+        original.call(this, width, hidden)
+      );
+    };
+    try {
+      Object.defineProperty(editor, "renderBottomBorder", {
+        ...(previous ?? { configurable: true, writable: true }),
+        value: patched,
+      });
+      borderEditor = target;
+      borderPrevious = previous;
+      borderInstalled = true;
+    } catch {
+      borderInstalled = false;
+    }
+  }
+
+  function releaseBorderLabel(): void {
+    if (!borderInstalled) return;
+    const editor = borderEditor;
+    const previous = borderPrevious;
+    borderInstalled = false;
+    borderEditor = undefined;
+    borderPrevious = undefined;
+    if (!editor) return;
+    try {
+      if (previous)
+        Object.defineProperty(editor, "renderBottomBorder", previous);
+      else Reflect.deleteProperty(editor, "renderBottomBorder");
+    } catch {
+      // The editor may already be disposed; nothing left to restore.
+    }
+  }
+
   const copyMode = new CopyMode({
     read() {
       const reading = readTranscript(tui);
@@ -218,8 +280,8 @@ function startSession(
     notify(text, type) {
       ui.notify(text, type);
     },
-    setStatus(text) {
-      ui.setStatus(STATUS_KEY, text);
+    setStatus() {
+      // Copy mode's label lives in the prompt editor's bottom border.
     },
     requestRender() {
       const candidate = tui as unknown as
@@ -234,12 +296,16 @@ function startSession(
     },
     onActive(active) {
       if (!active) {
+        releaseBorderLabel();
         releaseViewport();
         return;
       }
       installDecoration();
       const focused = focusedComponent(tui);
-      if (focused && isEditor(focused)) captureViewport(focused);
+      if (focused && isEditor(focused)) {
+        captureViewport(focused);
+        installBorderLabel(focused);
+      }
     },
   } satisfies CopyModeHost);
 
@@ -323,6 +389,7 @@ function startSession(
     disposed = true;
     removeListener();
     if (copyMode.active) copyMode.exit();
+    releaseBorderLabel();
     releaseViewport();
     decorationDispose?.();
     decorationDispose = undefined;

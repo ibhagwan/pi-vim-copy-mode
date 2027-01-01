@@ -51,8 +51,10 @@ not remapped through `keybindings.json`.
 ## Usage
 
 Press `alt+v` (or your configured key) with the prompt focused to enter copy
-mode. The cursor starts at the bottom visible transcript row, column 0. The
-footer shows `COPY MODE · <mode or pending keys>`.
+mode. The cursor starts at the bottom visible transcript row, column 0. While
+copy mode is active, the prompt editor's bottom-left border replaces the
+`pi-vim-editor` label with `COPY MODE · <mode or pending keys>`; exiting copy
+mode restores the original label.
 
 ### Modes
 
@@ -134,6 +136,8 @@ consumed.
   columns, handling wide characters, emoji grapheme clusters, and ANSI resets.
 - Copy mode only runs while the prompt editor is focused; an overlay/dialog
   receives input normally and copy mode resumes when focus returns.
+- The border label always uses the current prompt editor's bottom-left corner
+  (matching this setup's `vimEditor.indicator: "bottom-left"`).
 
 ## Development
 
