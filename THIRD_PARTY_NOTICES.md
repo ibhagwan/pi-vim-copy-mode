@@ -1,7 +1,11 @@
 # Third-party notices
 
-Vendored from [`pi-vim-editor`](https://github.com/mavam/pi-vim-editor) v0.12.1
-(MIT, Copyright (c) 2026 Matthias Vallentin), unchanged unless noted:
+`pi-vim-copy-mode` uses the same MIT license as
+[`pi-vim-editor`](https://github.com/mavam/pi-vim-editor); see [`LICENSE`](LICENSE)
+(Copyright (c) 2026 Matthias Vallentin).
+
+Borrowed from `pi-vim-editor` v0.12.1 (some files have since been optimized
+locally):
 
 - `src/engine.ts`
 - `src/sentence.ts`
@@ -13,5 +17,3 @@ Vendored from [`pi-vim-editor`](https://github.com/mavam/pi-vim-editor) v0.12.1
 - `tests/engine.test.ts`
 - `tests/search.test.ts`
 - `tests/clipboard.test.ts`
-
-The `pi-vim-editor` MIT license is reproduced in `LICENSE.pi-vim-editor`.

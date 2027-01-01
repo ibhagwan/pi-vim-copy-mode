@@ -1,12 +1,17 @@
 # pi-vim-copy-mode
 
-Vim-style copy mode for Pi's fullscreen transcript, built on the pure engine
-from [`pi-vim-editor`](https://github.com/mavam/pi-vim-editor).
+Browse, select, and copy from Pi's fullscreen transcript with Vim motions —
+without leaving Pi, opening an external editor, or touching the prompt. Enter
+copy mode with one configurable key (**default `alt+v`**), navigate the live
+rendered transcript using the same Vim engine as
+[`pi-vim-editor`](https://github.com/mavam/pi-vim-editor), select with
+global Visual modes, and yank with `y`.
 
-Enter copy mode with one configurable key (**default `alt+v`**), navigate and
-select the rendered transcript using the same Vim motions and Visual modes as
-the prompt editor, and copy with `y`. Read-only: the transcript is never
-edited.
+`pi-vim-editor` adds modal editing to the prompt; `pi-vim-copy-mode` adds a
+read-only transcript copy mode next to it. The transcript is never modified:
+edits are refused, selections use reverse video, the cursor is Pi's real
+hardware cursor, and `COPY MODE · …` replaces the mode label in the prompt
+editor's bottom-left border while active.
 
 ## Requirements
 
@@ -179,9 +184,18 @@ The test suite covers the vendored engine, keybinding config, transcript
 surface validation, ANSI/wide-cell decoration, the modal controller, and Pi
 extension wiring/cleanup.
 
-## Attribution
+## Credits
 
-`src/engine.ts`, `sentence.ts`, `paragraph.ts`, `reflow.ts`, `screen.ts`,
-`text.ts`, `clipboard.ts`, and the corresponding engine/search/clipboard tests
-are vendored from `pi-vim-editor` v0.12.1 (MIT, Copyright (c) 2026 Matthias
-Vallentin). The original license is included as `LICENSE.pi-vim-editor`.
+This project borrows the pure Vim engine, clipboard helpers, and engine tests
+from [`pi-vim-editor`](https://github.com/mavam/pi-vim-editor) v0.12.1 by
+Matthias Vallentin. Thanks to Matthias for building that engine in TypeScript
+from Vim's documented behavior and black-box comparisons with Vim.
+
+Vendored or adapted files:
+
+- `src/engine.ts`, `sentence.ts`, `paragraph.ts`, `reflow.ts`, `screen.ts`,
+  `text.ts`, `clipboard.ts`
+- `tests/engine.test.ts`, `tests/search.test.ts`, `tests/clipboard.test.ts`
+
+`pi-vim-copy-mode` uses the same MIT license as `pi-vim-editor`; see
+[`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
