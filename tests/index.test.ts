@@ -102,6 +102,7 @@ type FakeEditor = {
   capturesViewportInput: boolean;
   inputs: string[];
   borderColor(text: string): string;
+  renderTopBorder(width: number, hidden?: number): string;
   renderBottomBorder(width: number, hidden?: number): string;
   getText(): string;
   setText(text: string): void;
@@ -117,6 +118,13 @@ function makeEditor(): FakeEditor {
     capturesViewportInput: false,
     inputs: [],
     borderColor: (text: string) => `\x1b[36m${text}\x1b[39m`,
+    renderTopBorder(width: number, hidden = 0) {
+      return Editor.prototype.renderTopBorder.call(
+        this as never,
+        width,
+        hidden,
+      );
+    },
     renderBottomBorder(width: number, hidden = 0) {
       return Editor.prototype.renderBottomBorder.call(
         this as never,
@@ -139,6 +147,7 @@ type HarnessOptions = {
   lines?: string[];
   mode?: "fullscreen" | "regular";
   piVersion?: string;
+  indicator?: string;
   tuiSetup?: (tui: FakeAltScreen) => void;
   keybindings?: string | null;
   viewportHeight?: number;
@@ -216,7 +225,10 @@ function harness(options: HarnessOptions = {}) {
       if (event === "session_start") start = handler;
       if (event === "session_shutdown") shutdown = handler;
     },
-    getSettings: () => ({ hideThinkingBlock: thinkingHidden }),
+    getSettings: () => ({
+      hideThinkingBlock: thinkingHidden,
+      vimCopyMode: { indicator: options.indicator ?? "bottom-left" },
+    }),
     registerShortcut() {
       shortcutRegistrations++;
     },
@@ -582,6 +594,53 @@ test("warns and disables copy mode when a required upstream API disappears", () 
     expect(h.emit("\x1bv")).toBeUndefined();
     expect(h.listeners.size).toBe(0);
     expect(h.widgets.size).toBe(0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("honors vimCopyMode.indicator for top-right and bottom-right", () => {
+  const top = harness({ indicator: "top-right" });
+  const originalTop = top.editor.renderTopBorder;
+  const originalBottom = top.editor.renderBottomBorder;
+  try {
+    top.emit("\x1bv");
+    expect(top.editor.renderTopBorder).not.toBe(originalTop);
+    expect(top.editor.renderBottomBorder).toBe(originalBottom);
+    const topLine = stripTerminalSequences(top.editor.renderTopBorder(60, 0));
+    expect(visibleWidth(topLine)).toBe(60);
+    expect(topLine.endsWith(" COPY MODE · NORMAL ─")).toBe(true);
+    expect(top.border(60)).toBe("─".repeat(60));
+    top.emit("\x1b");
+    expect(top.editor.renderTopBorder).toBe(originalTop);
+  } finally {
+    top.cleanup();
+  }
+
+  const bottom = harness({ indicator: "bottom-right" });
+  const bottomOriginal = bottom.editor.renderBottomBorder;
+  try {
+    bottom.emit("\x1bv");
+    expect(bottom.editor.renderBottomBorder).not.toBe(bottomOriginal);
+    expect(bottom.border(60).endsWith(" COPY MODE · NORMAL ─")).toBe(true);
+    bottom.emit("\x1b");
+    expect(bottom.editor.renderBottomBorder).toBe(bottomOriginal);
+  } finally {
+    bottom.cleanup();
+  }
+});
+
+test("indicator none leaves the editor borders untouched", () => {
+  const h = harness({ indicator: "none" });
+  const originalTop = h.editor.renderTopBorder;
+  const originalBottom = h.editor.renderBottomBorder;
+  try {
+    h.emit("\x1bv");
+    expect(h.editor.renderTopBorder).toBe(originalTop);
+    expect(h.editor.renderBottomBorder).toBe(originalBottom);
+    expect(h.border(60)).toBe("─".repeat(60));
+    expect(h.editor.capturesViewportInput).toBe(true);
+    h.emit("\x1b");
   } finally {
     h.cleanup();
   }

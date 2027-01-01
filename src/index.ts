@@ -19,7 +19,12 @@ import {
   type NativeClipboard,
   type TUI,
 } from "@earendil-works/pi-tui";
-import { type BorderEditor, bottomBorderWithLabel } from "./border.js";
+import {
+  type BorderEditor,
+  borderWithLabel,
+  indicatorPlacement,
+  indicatorPosition,
+} from "./border.js";
 import { createClipboard, readCommands } from "./clipboard.js";
 import {
   type CompatibilityIssue,
@@ -105,11 +110,13 @@ function startSession(
     native: deps.getNativeClipboard,
     commands: () => deps.readCommands(),
   });
+  const indicator = indicatorPosition(pi.getSettings?.());
 
   let tui: TUI | undefined;
   let activeEditor: Component | undefined;
   let capturePrevious: PropertyDescriptor | undefined;
   let borderEditor: BorderEditor | undefined;
+  let borderMethod: "renderTopBorder" | "renderBottomBorder" | undefined;
   let borderPrevious: PropertyDescriptor | undefined;
   let borderInstalled = false;
   let decorationDispose: (() => void) | undefined;
@@ -324,20 +331,20 @@ function startSession(
 
   function installBorderLabel(editor: Component): void {
     releaseBorderLabel();
+    if (indicator === "none") return;
+    const { side, align } = indicatorPlacement(indicator);
+    const method = side === "top" ? "renderTopBorder" : "renderBottomBorder";
     const target = editor as unknown as BorderEditor;
-    if (typeof target.renderBottomBorder !== "function") {
+    const original = target[method];
+    if (typeof original !== "function") {
       reportUnavailable(
-        "Editor.renderBottomBorder",
-        "bottom-border label disabled",
+        `Editor.${method}`,
+        `${side}-border label disabled`,
         false,
       );
       return;
     }
-    const previous = Object.getOwnPropertyDescriptor(
-      editor,
-      "renderBottomBorder",
-    );
-    const original = target.renderBottomBorder;
+    const previous = Object.getOwnPropertyDescriptor(editor, method);
     const patched = function (
       this: BorderEditor,
       width: number,
@@ -346,23 +353,24 @@ function startSession(
       const label = copyMode.status();
       if (!label) return original.call(this, width, hidden);
       return (
-        bottomBorderWithLabel(this, width, hidden, paintLabel(label)) ??
+        borderWithLabel(this, side, align, width, hidden, paintLabel(label)) ??
         original.call(this, width, hidden)
       );
     };
     try {
-      Object.defineProperty(editor, "renderBottomBorder", {
+      Object.defineProperty(editor, method, {
         ...(previous ?? { configurable: true, writable: true }),
         value: patched,
       });
       borderEditor = target;
+      borderMethod = method;
       borderPrevious = previous;
       borderInstalled = true;
     } catch {
       borderInstalled = false;
       reportUnavailable(
-        "Editor.renderBottomBorder",
-        "could not patch the bottom border",
+        `Editor.${method}`,
+        `could not patch the ${side} border`,
         false,
       );
     }
@@ -371,15 +379,16 @@ function startSession(
   function releaseBorderLabel(): void {
     if (!borderInstalled) return;
     const editor = borderEditor;
+    const method = borderMethod;
     const previous = borderPrevious;
     borderInstalled = false;
     borderEditor = undefined;
+    borderMethod = undefined;
     borderPrevious = undefined;
-    if (!editor) return;
+    if (!editor || !method) return;
     try {
-      if (previous)
-        Object.defineProperty(editor, "renderBottomBorder", previous);
-      else Reflect.deleteProperty(editor, "renderBottomBorder");
+      if (previous) Object.defineProperty(editor, method, previous);
+      else Reflect.deleteProperty(editor, method);
     } catch {
       // The editor may already be disposed; nothing left to restore.
     }

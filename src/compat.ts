@@ -57,6 +57,12 @@ export function checkEditorCompatibility(
 ): CompatibilityIssue[] {
   if (!isRecord(editor)) return [];
   const issues: CompatibilityIssue[] = [];
+  if (!hasMethod(editor, "renderTopBorder"))
+    issues.push({
+      endpoint: "Editor.renderTopBorder",
+      detail: "border label disabled",
+      required: false,
+    });
   if (!hasMethod(editor, "renderBottomBorder"))
     issues.push({
       endpoint: "Editor.renderBottomBorder",

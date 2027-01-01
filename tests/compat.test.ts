@@ -61,6 +61,7 @@ const goodUi = {
 const goodEditor = {
   getText: () => "",
   setText: () => {},
+  renderTopBorder: () => "",
   renderBottomBorder: () => "",
   borderColor: (text: string) => text,
   capturesViewportInput: false,

@@ -10,8 +10,9 @@ global Visual modes, and yank with `y`.
 `pi-vim-editor` adds modal editing to the prompt; `pi-vim-copy-mode` adds a
 read-only transcript copy mode next to it. The transcript is never modified:
 edits are refused, selections use reverse video, the cursor is Pi's real
-hardware cursor, and `COPY MODE · …` replaces the mode label in the prompt
-editor's bottom-left border while active.
+hardware cursor, and `COPY MODE · …` replaces the prompt editor's mode label
+while active (position controlled by `vimCopyMode.indicator`, default
+`bottom-right`).
 
 ## Requirements
 
@@ -53,11 +54,41 @@ Copy mode registers exactly one keybinding action, read from
 All keys **inside** copy mode are the normal `pi-vim-editor` Vim keys and are
 not remapped through `keybindings.json`.
 
+## Indicator position
+
+`vimCopyMode.indicator` in Pi's `settings.json` controls where the
+`COPY MODE · …` label appears. It accepts the same values and has the same
+default as `pi-vim-editor`'s `vimEditor.indicator`:
+
+| Value | Position |
+| --- | --- |
+| `bottom-right` | Bottom-right corner (default) |
+| `bottom-left` | Bottom-left corner |
+| `top-right` | Top-right corner |
+| `top-left` | Top-left corner |
+| `none` | Hide the copy-mode label |
+
+Invalid values fall back to `bottom-right`. The setting is read at session
+start; run `/reload` after editing it. To keep both labels in the same corner,
+set both sections to the same value:
+
+```json
+{
+  "vimEditor": { "indicator": "top-right" },
+  "vimCopyMode": { "indicator": "top-right" }
+}
+```
+
+The top border preserves Pi's embedded working indicator; the label is inserted
+the same way as `pi-vim-editor` (after the first dash on the left, before the
+last dash on the right).
+
 ## Compatibility safety checks
 
 Copy mode depends on Pi internals that are not a stable public API today
 (`TuiAltScreen.currentLayout`, `applySelection`, cursor markers,
-`Editor.renderBottomBorder`, and related hooks). At session start the
+`Editor.renderTopBorder`/`Editor.renderBottomBorder`, and related hooks).
+At session start the
 extension checks:
 
 - Pi version: supported range `>=1.8.0 <2.0.0`.
@@ -79,9 +110,11 @@ discovered when entering copy mode.
 
 Press `alt+v` (or your configured key) with the prompt focused to enter copy
 mode. The cursor starts at the bottom visible transcript row, column 0. While
-copy mode is active, the prompt editor's bottom-left border replaces the
-`pi-vim-editor` label with `COPY MODE · <mode or pending keys>`; exiting copy
-mode restores the original label.
+copy mode is active, the configured label position (`vimCopyMode.indicator`,
+default `bottom-right`; see [Indicator position](#indicator-position)) replaces
+the `pi-vim-editor` label with `COPY MODE · <mode or pending keys>`; exiting
+copy mode restores the original label. With `indicator: "none"`, no label is
+shown.
 
 Visual selections use reverse video. The transcript cursor is Pi's real
 hardware cursor positioned on the transcript cell (using the prompt editor's
@@ -168,8 +201,9 @@ consumed.
   columns, handling wide characters, emoji grapheme clusters, and ANSI resets.
 - Copy mode only runs while the prompt editor is focused; an overlay/dialog
   receives input normally and copy mode resumes when focus returns.
-- The border label always uses the current prompt editor's bottom-left corner
-  (matching this setup's `vimEditor.indicator: "bottom-left"`).
+- The border label position is configurable with `vimCopyMode.indicator`
+  (default `bottom-right`; this profile sets `bottom-left` to match
+  `vimEditor.indicator`).
 
 ## Development
 
