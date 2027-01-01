@@ -23,13 +23,36 @@ function layoutOf(
   lines: string[],
   options: { scrollTop?: number; viewportHeight?: number } = {},
 ) {
+  const viewportHeight = options.viewportHeight ?? 5;
+  const maxScrollTop = Math.max(0, lines.length - viewportHeight);
+  let followingEnd = (options.scrollTop ?? 0) >= maxScrollTop;
+  let followSuppressedAtEnd = false;
   const scrollView = {
     scrollTop: options.scrollTop ?? 0,
-    viewportHeight: options.viewportHeight ?? 5,
+    viewportHeight,
     calls: [] as { row: number; options: unknown }[],
+    get isFollowingEnd() {
+      return followingEnd;
+    },
+    get followSuppressedAtEnd() {
+      return followSuppressedAtEnd;
+    },
     scrollTo(row: number, opts?: { disableFollow?: boolean }) {
       this.calls.push({ row, options: opts });
-      this.scrollTop = row;
+      const requested = Number.isFinite(row) ? Math.trunc(row) : this.scrollTop;
+      const next = Math.max(0, Math.min(maxScrollTop, requested));
+      const nextSuppressed =
+        opts?.disableFollow === true && next === maxScrollTop;
+      const nextFollowing = !nextSuppressed && next === maxScrollTop;
+      if (
+        next === this.scrollTop &&
+        nextFollowing === followingEnd &&
+        nextSuppressed === followSuppressedAtEnd
+      )
+        return;
+      this.scrollTop = next;
+      followingEnd = nextFollowing;
+      followSuppressedAtEnd = nextSuppressed;
     },
   };
   const box = {
@@ -641,6 +664,30 @@ test("indicator none leaves the editor borders untouched", () => {
     expect(h.border(60)).toBe("─".repeat(60));
     expect(h.editor.capturesViewportInput).toBe(true);
     h.emit("\x1b");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("scrolling to the latest row restores Pi's follow state", () => {
+  const lines = Array.from({ length: 10 }, (_, i) => `line ${i}`);
+  const h = harness({ lines, viewportHeight: 4, scrollTop: 6 });
+  try {
+    expect(h.scrollView.isFollowingEnd).toBe(true);
+    h.emit("\x1bv");
+    h.emit("gg");
+    expect(h.scrollView.scrollTop).toBe(0);
+    expect(h.scrollView.isFollowingEnd).toBe(false);
+    for (let i = 0; i < 9; i++) h.emit("j");
+    expect(h.scrollView.scrollTop).toBe(6);
+    expect(h.scrollView.isFollowingEnd).toBe(true);
+    expect(h.scrollView.followSuppressedAtEnd).toBe(false);
+    h.emit("gg");
+    expect(h.scrollView.isFollowingEnd).toBe(false);
+    h.emit("G");
+    expect(h.scrollView.scrollTop).toBe(6);
+    expect(h.scrollView.isFollowingEnd).toBe(true);
+    expect(h.scrollView.followSuppressedAtEnd).toBe(false);
   } finally {
     h.cleanup();
   }

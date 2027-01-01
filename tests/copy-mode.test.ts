@@ -8,6 +8,7 @@ type Options = {
   top?: number;
   height?: number;
   fold?: boolean;
+  following?: boolean;
 };
 
 function setup(options: Options = {}) {
@@ -16,6 +17,7 @@ function setup(options: Options = {}) {
     lines: [...lines],
     top: options.top ?? 0,
     height: options.height ?? 1,
+    following: options.following ?? true,
     error: undefined as string | undefined,
   };
   const notes: { text: string; type: string }[] = [];
@@ -37,9 +39,14 @@ function setup(options: Options = {}) {
         get viewportHeight() {
           return state.height;
         },
+        get isFollowing() {
+          return state.following;
+        },
         scrollTo(row) {
           scrolls.push(row);
           state.top = row;
+          const maxTop = Math.max(0, state.lines.length - state.height);
+          state.following = row >= maxTop;
         },
       };
       return { view };
@@ -341,6 +348,20 @@ test("scroll keys move the cursor by pages and keep it visible", () => {
   h.press("g", "g");
   expect(h.copy.cursor.line).toBe(0);
   expect(h.scrolls.at(-1)).toBe(0);
+});
+
+test("re-enables follow when already at the end with follow suppressed", () => {
+  const h = setup({
+    lines: Array.from({ length: 10 }, (_, i) => `line ${i}`),
+    top: 6,
+    height: 4,
+    following: false,
+  });
+  h.copy.enter();
+  expect(h.copy.cursor.line).toBe(9);
+  h.press("G");
+  expect(h.scrolls).toEqual([6]);
+  expect(h.state.following).toBe(true);
 });
 
 test("H, M, L use the visible viewport", () => {

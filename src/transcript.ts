@@ -10,6 +10,7 @@ export type Rect = { x: number; y: number; width: number; height: number };
 export type ScrollViewLike = {
   readonly scrollTop: number;
   readonly viewportHeight: number;
+  readonly isFollowingEnd?: boolean;
   scrollTo(row: number, options?: { disableFollow?: boolean }): void;
 };
 
@@ -37,6 +38,7 @@ export type TranscriptView = {
   readonly lines: readonly string[];
   readonly scrollTop: number;
   readonly viewportHeight: number;
+  readonly isFollowing?: boolean;
   scrollTo(row: number): void;
 };
 
@@ -316,8 +318,20 @@ export function readTranscript(tui: unknown): TranscriptRead {
     get viewportHeight() {
       return scrollView.viewportHeight;
     },
+    get isFollowing() {
+      return typeof scrollView.isFollowingEnd === "boolean"
+        ? scrollView.isFollowingEnd
+        : undefined;
+    },
     scrollTo(row) {
-      scrollView.scrollTo(row, { disableFollow: true });
+      const requested = Number.isFinite(row)
+        ? Math.trunc(row)
+        : scrollView.scrollTop;
+      const height = Math.max(0, Math.floor(scrollView.viewportHeight));
+      const maxTop = Math.max(0, styled.length - height);
+      const target = Math.max(0, Math.min(maxTop, requested));
+      if (target >= maxTop) scrollView.scrollTo(target);
+      else scrollView.scrollTo(target, { disableFollow: true });
     },
   };
   return { view };

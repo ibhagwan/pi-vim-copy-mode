@@ -105,7 +105,7 @@ test("plainLines strips ANSI, trims trailing spaces/tabs, and keeps indentation"
 test("reads fullscreen transcript lines, viewport, and scrollTo with follow disabled", () => {
   const { layout, scroll } = layoutOf({
     lines: ["\x1b[32malpha\x1b[0m  ", "beta  "],
-    scroll: fakeScroll(3, 5),
+    scroll: fakeScroll(1, 1),
   });
   const got = readTranscript(tuiOf(layout));
   expect(got.error).toBeUndefined();
@@ -113,12 +113,32 @@ test("reads fullscreen transcript lines, viewport, and scrollTo with follow disa
   const view = got.view;
   expect(view.styled).toEqual(["\x1b[32malpha\x1b[0m  ", "beta  "]);
   expect(view.lines).toEqual(["alpha", "beta"]);
-  expect(view.scrollTop).toBe(3);
-  expect(view.viewportHeight).toBe(5);
-  scroll.scrollTop = 1;
   expect(view.scrollTop).toBe(1);
-  view.scrollTo(7);
-  expect(scroll.calls).toEqual([{ row: 7, options: { disableFollow: true } }]);
+  expect(view.viewportHeight).toBe(1);
+  scroll.scrollTop = 0;
+  expect(view.scrollTop).toBe(0);
+  view.scrollTo(0);
+  expect(scroll.calls).toEqual([{ row: 0, options: { disableFollow: true } }]);
+});
+
+test("re-enables follow when scrolling to the transcript end", () => {
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+  const { layout, scroll } = layoutOf({
+    lines,
+    scroll: fakeScroll(0, 5),
+  });
+  const got = readTranscript(tuiOf(layout));
+  if (!got.view) throw new Error("expected a transcript view");
+  const view = got.view;
+  view.scrollTo(15); // maxScrollTop = 20 - 5
+  expect(scroll.calls).toEqual([{ row: 15, options: undefined }]);
+  view.scrollTo(99);
+  expect(scroll.calls.at(-1)).toEqual({ row: 15, options: undefined });
+  view.scrollTo(14);
+  expect(scroll.calls.at(-1)).toEqual({
+    row: 14,
+    options: { disableFollow: true },
+  });
 });
 
 test("selects the primary scroll view even when another scroll box comes first", () => {

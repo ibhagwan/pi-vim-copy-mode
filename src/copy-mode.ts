@@ -372,7 +372,9 @@ export class CopyMode {
     if (this.cursor.line < top) target = this.cursor.line;
     else if (this.cursor.line >= top + height)
       target = this.cursor.line - height + 1;
-    if (target !== top) view.scrollTo(Math.max(0, target));
+    const maxTop = Math.max(0, view.lines.length - height);
+    if (target !== top || (target >= maxTop && view.isFollowing === false))
+      view.scrollTo(Math.max(0, target));
     this.updateStatus();
     this.host.requestRender();
   }
