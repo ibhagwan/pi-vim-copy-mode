@@ -22,14 +22,22 @@ while active (position controlled by `vimCopyMode.indicator`, default
 
 ## Installation
 
-Add the package path to your agent profile (`~/.pi/agent/settings.json`
-for this setup):
+Install from npm:
+
+```bash
+pi install npm:pi-vim-copy-mode
+```
+
+Or add it to your agent profile (`~/.pi/agent/settings.json`):
 
 ```json
 {
-  "packages": ["~/dev/pi-vim-copy-mode"]
+  "packages": ["npm:pi-vim-copy-mode"]
 }
 ```
+
+For a local checkout, point `packages` at that directory instead, for example
+`"~/dev/pi-vim-copy-mode"`.
 
 Then run `/reload` in Pi, or start a new session. Only profiles that list the
 package load the extension.
@@ -87,9 +95,8 @@ last dash on the right).
 
 Copy mode depends on Pi internals that are not a stable public API today
 (`TuiAltScreen.currentLayout`, `applySelection`, cursor markers,
-`Editor.renderTopBorder`/`Editor.renderBottomBorder`, and related hooks).
-At session start the
-extension checks:
+`Editor.renderTopBorder`/`Editor.renderBottomBorder`, and related hooks). At
+session start the extension checks:
 
 - Pi version: supported range `>=1.8.0 <2.0.0`.
 - Required endpoints: `TuiAltScreen` / `TuiAltScreen.getFocusedComponent` /
@@ -202,7 +209,7 @@ consumed.
 - Copy mode only runs while the prompt editor is focused; an overlay/dialog
   receives input normally and copy mode resumes when focus returns.
 - The border label position is configurable with `vimCopyMode.indicator`
-  (default `bottom-right`; this profile sets `bottom-left` to match
+  (default `bottom-right`; set it to `bottom-left` to match
   `vimEditor.indicator`).
 
 ## Development

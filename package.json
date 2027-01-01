@@ -16,10 +16,15 @@
     "copy-mode",
     "transcript"
   ],
+  "author": "ibhagwan",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ibhagwan/pi-vim-copy-mode.git"
+  },
+  "homepage": "https://github.com/ibhagwan/pi-vim-copy-mode#readme",
+  "bugs": {
+    "url": "https://github.com/ibhagwan/pi-vim-copy-mode/issues"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -43,8 +48,8 @@
     "typescript": "^5.9.2"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.8.0",
-    "@earendil-works/pi-tui": "^1.8.0"
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
   },
   "pi": {
     "extensions": [
