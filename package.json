@@ -1,6 +1,6 @@
 {
   "name": "pi-vim-copy-mode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Vim-style copy mode for Pi's fullscreen transcript",
   "type": "module",
   "files": [
