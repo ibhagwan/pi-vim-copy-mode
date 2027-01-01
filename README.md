@@ -68,11 +68,6 @@ mode restores the original label.
 | `q` | Exit copy mode when no command is pending |
 | `Ctrl-C` | Exit copy mode |
 
-Visual selections use reverse video. The cursor cell stays readable and is
-distinguished from the anchor end: inside a selection it is cut out of the
-reverse highlight with bold + underline; in NORMAL mode it is a transparent
-reverse-video block with bold + underline.
-
 ### Motions and text objects
 
 The full `pi-vim-editor` engine is used: `h j k l`, counts, `w b e W B E`,

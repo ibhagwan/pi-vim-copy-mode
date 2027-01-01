@@ -283,7 +283,7 @@ test("loads with default alt+v, decorates the transcript, copies, and cleans up"
     const screen = ["alpha", "beta"];
     const decorated = h.tui.applySelection(screen, h.layout);
     expect(decorated).not.toBe(screen);
-    expect(decorated[1]).toContain("\x1b[1m\x1b[4m\x1b[7m");
+    expect(decorated[1]).toContain("\x1b[7m\x1b[4m");
     expect(decorated[0]).toBe("alpha");
 
     // Visual select one character and copy.
@@ -405,7 +405,7 @@ test("passes input to a focused overlay and resumes when the editor regains focu
     h.tui.focused = h.editor;
     h.emit("k");
     const out = h.tui.applySelection(["alpha", "beta"], h.layout);
-    expect(out[0]).toContain("\x1b[1m\x1b[4m\x1b[7m");
+    expect(out[0]).toContain("\x1b[7m\x1b[4m");
     expect(out[1]).not.toContain("\x1b[7m");
   } finally {
     h.cleanup();

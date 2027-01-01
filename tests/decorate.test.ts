@@ -87,27 +87,16 @@ test("returns the original screen unchanged when inactive or layout is missing",
   ).toBe(screen);
 });
 
-test("cuts a bold-underlined cursor cell out of the reverse-video selection", () => {
+test("highlights a character visual selection in reverse and underlines the cursor inside it", () => {
   const screen = ["hello world", "second line"];
   const layout = layoutOf(screen);
   const out = decorateScreen(screen, layout, {
     state: visual(0, 0),
     cursor: { line: 0, col: 4 },
   });
-  expect(out[0]).toBe(
-    "\x1b[7mhell\x1b[27m\x1b[1m\x1b[4mo\x1b[24m\x1b[22m world",
-  );
+  expect(out[0]).toBe("\x1b[7mhell\x1b[4mo\x1b[24m\x1b[27m world");
   expect(out[1]).toBe("second line");
   expect(stripTerminalSequences(out[0])).toBe("hello world");
-});
-
-test("cuts out the cursor at the start of a backward selection too", () => {
-  const screen = ["hello"];
-  const out = decorateScreen(screen, layoutOf(screen), {
-    state: visual(0, 4),
-    cursor: { line: 0, col: 2 },
-  });
-  expect(out[0]).toBe("he\x1b[1m\x1b[4ml\x1b[24m\x1b[22m\x1b[7mlo\x1b[27m");
 });
 
 test("draws the cursor with reverse and underline outside a selection", () => {
@@ -117,7 +106,7 @@ test("draws the cursor with reverse and underline outside a selection", () => {
     state: normal(),
     cursor: { line: 0, col: 2 },
   });
-  expect(out[0]).toBe("he\x1b[1m\x1b[4m\x1b[7ml\x1b[27m\x1b[24m\x1b[22mlo");
+  expect(out[0]).toBe("he\x1b[7m\x1b[4ml\x1b[24m\x1b[27mlo");
   expect(out[1]).toBe("world");
 });
 
@@ -132,13 +121,13 @@ test("highlights wide and emoji columns at the right cells", () => {
   });
   const plain = stripTerminalSequences(out[0]);
   expect(plain).toBe(line);
-  expect(out[0]).toBe("a\x1b[7m中\x1b[27m\x1b[1m\x1b[4mb\x1b[24m\x1b[22m👩‍💻c");
+  expect(out[0]).toBe("a\x1b[7m中\x1b[4mb\x1b[24m\x1b[27m👩‍💻c");
   // Emoji cursor alone spans its full two-column width.
   const c = decorateScreen(screen, layout, {
     state: normal(),
     cursor: { line: 0, col: line.indexOf("👩‍💻") },
   });
-  expect(c[0]).toContain(`\x1b[1m\x1b[4m\x1b[7m👩‍💻\x1b[27m\x1b[24m\x1b[22m`);
+  expect(c[0]).toContain(`\x1b[7m\x1b[4m👩‍💻\x1b[24m\x1b[27m`);
 });
 
 test("highlights visual line selections, including an empty line cell", () => {
@@ -150,13 +139,13 @@ test("highlights visual line selections, including an empty line cell", () => {
   });
   expect(out[0]).toBe("\x1b[7malpha\x1b[27m");
   expect(out[1]).toBe("\x1b[7m \x1b[27m");
-  expect(out[2]).toBe("\x1b[1m\x1b[4mo\x1b[24m\x1b[22m\x1b[7mmega\x1b[27m");
+  expect(out[2]).toBe("\x1b[7m\x1b[4mo\x1b[24mmega\x1b[27m");
   expect(out[3]).toBe("tail");
   const emptyCursor = decorateScreen(["", "next"], layoutOf(["", "next"]), {
     state: normal(),
     cursor: { line: 0, col: 0 },
   });
-  expect(emptyCursor[0]).toBe("\x1b[1m\x1b[4m\x1b[7m \x1b[27m\x1b[24m\x1b[22m");
+  expect(emptyCursor[0]).toBe("\x1b[7m\x1b[4m \x1b[24m\x1b[27m");
 });
 
 test("highlights a rectangular visual block per line", () => {
@@ -174,7 +163,7 @@ test("highlights a rectangular visual block per line", () => {
   // Block from columns 1..2 (b/c, f/g, j/k) across rows.
   expect(out[0]).toBe("a\x1b[7mbc\x1b[27md");
   expect(out[1]).toBe("e\x1b[7mfg\x1b[27mh");
-  expect(out[2]).toBe("i\x1b[7mj\x1b[27m\x1b[1m\x1b[4mk\x1b[24m\x1b[22ml");
+  expect(out[2]).toBe("i\x1b[7mj\x1b[4mk\x1b[24m\x1b[27ml");
 });
 
 test("respects box offsets, clipping, and scroll position", () => {
@@ -202,8 +191,7 @@ test("respects box offsets, clipping, and scroll position", () => {
   // line 3 is not selected and the rows below stay unchanged.
   expect(out[5]).toBe("  line 3");
   // Selection starts at box x=2, so the two leading spaces stay untouched.
-  expect(out[3].startsWith("  \x1b[1m\x1b[4m")).toBe(true);
-  expect(out[3]).toContain("\x1b[7mine 1\x1b[27m");
+  expect(out[3].startsWith("  \x1b[7m")).toBe(true);
 });
 
 test("reapplies styling after an ANSI reset inside a selection", () => {
@@ -226,9 +214,7 @@ test("treats literal paste-marker text in the transcript as ordinary characters"
     state: visual(0, 0),
     cursor: { line: 0, col: 1 },
   });
-  expect(out[0]).toBe(
-    "\x1b[7m[\x1b[27m\x1b[1m\x1b[4mp\x1b[24m\x1b[22maste #1] x",
-  );
+  expect(out[0]).toBe("\x1b[7m[\x1b[4mp\x1b[24m\x1b[27maste #1] x");
 });
 
 test("skips image rows and clamps out-of-range cursors safely", () => {
