@@ -56,6 +56,11 @@ copy mode is active, the prompt editor's bottom-left border replaces the
 `pi-vim-editor` label with `COPY MODE · <mode or pending keys>`; exiting copy
 mode restores the original label.
 
+Visual selections use reverse video. The transcript cursor is Pi's real
+hardware cursor positioned on the transcript cell (using the prompt editor's
+cursor configuration); a software underline fallback is used only when
+`showHardwareCursor` is disabled.
+
 ### Modes
 
 | Key | Action |

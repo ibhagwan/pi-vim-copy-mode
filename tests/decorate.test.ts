@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  CURSOR_MARKER,
+  stripTerminalSequences,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { columnAt, decorateScreen } from "../src/decorate.ts";
 import type { State } from "../src/engine.ts";
 
@@ -226,4 +230,57 @@ test("skips image rows and clamps out-of-range cursors safely", () => {
   });
   expect(out[0]).toBe(image);
   expect(out[1]).toContain("\x1b[4m"); // cursor on the last line's last character
+});
+
+test("hardware cursor mode positions Pi's CURSOR_MARKER and strips stale markers", () => {
+  const screen = [`al${CURSOR_MARKER}pha`, "beta"];
+  const out = decorateScreen(
+    screen,
+    layoutOf(screen),
+    { state: normal(), cursor: { line: 1, col: 2 } },
+    { hardwareCursor: true },
+  );
+  expect(out[0]).toBe("alpha");
+  expect(out[1]).toBe(`be${CURSOR_MARKER}ta`);
+  expect(visibleWidth(out[1].slice(0, out[1].indexOf(CURSOR_MARKER)))).toBe(2);
+});
+
+test("hardware cursor mode keeps the whole Visual selection reverse-video", () => {
+  const screen = ["hello world"];
+  const layout = layoutOf(screen);
+  const forward = decorateScreen(
+    screen,
+    layout,
+    { state: visual(0, 0), cursor: { line: 0, col: 4 } },
+    { hardwareCursor: true },
+  );
+  expect(forward[0]).toBe(`\x1b[7mhell${CURSOR_MARKER}o\x1b[27m world`);
+  expect(forward[0]).not.toContain("\x1b[4m");
+  const backward = decorateScreen(
+    ["hello"],
+    layoutOf(["hello"]),
+    { state: visual(0, 4), cursor: { line: 0, col: 2 } },
+    { hardwareCursor: true },
+  );
+  expect(backward[0]).toBe(`he\x1b[7m${CURSOR_MARKER}llo\x1b[27m`);
+});
+
+test("hardware cursor marker maps wide characters and empty-line offsets", () => {
+  const wide = decorateScreen(
+    ["a中b"],
+    layoutOf(["a中b"]),
+    { state: normal(), cursor: { line: 0, col: 2 } },
+    { hardwareCursor: true },
+  );
+  expect(wide[0]).toBe(`a中${CURSOR_MARKER}b`);
+  const empty = decorateScreen(
+    [""],
+    layoutOf([""], {
+      rect: rect(2, 0, 10, 5),
+      clip: rect(2, 0, 10, 5),
+    }),
+    { state: normal(), cursor: { line: 0, col: 0 } },
+    { hardwareCursor: true },
+  );
+  expect(empty[0]).toBe(`  ${CURSOR_MARKER}`);
 });

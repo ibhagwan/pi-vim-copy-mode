@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
+  CURSOR_MARKER,
   Editor,
   stripTerminalSequences,
   visibleWidth,
@@ -60,6 +61,7 @@ class FakeAltScreen {
   overlay = false;
   renders = 0;
   immediateRenders = 0;
+  showHardware = true;
 
   constructor(layout: unknown, focused: FakeEditor | object) {
     this.currentLayout = layout;
@@ -84,6 +86,10 @@ class FakeAltScreen {
 
   requestImmediateRender() {
     this.immediateRenders++;
+  }
+
+  getShowHardwareCursor() {
+    return this.showHardware;
   }
 }
 
@@ -280,11 +286,11 @@ test("loads with default alt+v, decorates the transcript, copies, and cleans up"
     expect(h.editor.capturesViewportInput).toBe(true);
     // Cursor starts on the bottom visible line and is drawn by the patched
     // applySelection.
-    const screen = ["alpha", "beta"];
+    const screen = [`al${CURSOR_MARKER}pha`, "beta"];
     const decorated = h.tui.applySelection(screen, h.layout);
     expect(decorated).not.toBe(screen);
-    expect(decorated[1]).toContain("\x1b[7m\x1b[4m");
     expect(decorated[0]).toBe("alpha");
+    expect(decorated[1]).toBe(`${CURSOR_MARKER}beta`);
 
     // Visual select one character and copy.
     h.emit("v");
@@ -405,8 +411,8 @@ test("passes input to a focused overlay and resumes when the editor regains focu
     h.tui.focused = h.editor;
     h.emit("k");
     const out = h.tui.applySelection(["alpha", "beta"], h.layout);
-    expect(out[0]).toContain("\x1b[7m\x1b[4m");
-    expect(out[1]).not.toContain("\x1b[7m");
+    expect(out[0]).toBe(`${CURSOR_MARKER}alpha`);
+    expect(out[1]).toBe("beta");
   } finally {
     h.cleanup();
   }
@@ -510,6 +516,19 @@ test("paints the copy-mode label in the editor's bottom-left border", () => {
     const narrow = h.editor.renderBottomBorder(12, 0);
     expect(visibleWidth(narrow)).toBe(12);
     expect(stripTerminalSequences(narrow)).not.toContain("COPY MODE");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("falls back to the software cursor when hardware cursor is disabled", () => {
+  const h = harness();
+  try {
+    h.tui.showHardware = false;
+    h.emit("\x1bv");
+    const out = h.tui.applySelection(["alpha", "beta"], h.layout);
+    expect(out[1]).toContain("\x1b[7m\x1b[4m");
+    expect(out[1]).not.toContain(CURSOR_MARKER);
   } finally {
     h.cleanup();
   }

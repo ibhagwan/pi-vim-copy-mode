@@ -4,7 +4,7 @@
  * Columns are terminal display columns; engine positions are UTF-16 offsets.
  */
 
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, visibleWidth } from "@earendil-works/pi-tui";
 import { clamp, type Pos, type State, selectedSpans } from "./engine.js";
 import { findTranscriptBox, plainLines } from "./transcript.js";
 
@@ -115,10 +115,56 @@ function isImageRow(row: string): boolean {
 
 export type ScreenDecoration = { state: State; cursor: Pos };
 
+export type DecorationOptions = {
+  /** Use Pi's hardware cursor marker instead of painting a software cursor cell. */
+  hardwareCursor?: boolean;
+};
+
+function stripMarkers(line: string): string {
+  return line.includes(CURSOR_MARKER)
+    ? line.replaceAll(CURSOR_MARKER, "")
+    : line;
+}
+
+/** Insert Pi's zero-width cursor marker before the cell at `column`. */
+function insertMarker(row: string, column: number): string {
+  if (column <= 0) return `${CURSOR_MARKER}${row}`;
+  let out = "";
+  let col = 0;
+  let inserted = false;
+  let i = 0;
+  while (i < row.length) {
+    ESCAPE.lastIndex = i;
+    const code = ESCAPE.exec(row)?.[0];
+    if (code) {
+      out += code;
+      i += code.length;
+      continue;
+    }
+    const next = row.indexOf("\x1b", i + 1);
+    const text = row.slice(i, next === -1 ? row.length : next);
+    for (const segment of graphemes.segment(text)) {
+      if (!inserted && col >= column) {
+        out += CURSOR_MARKER;
+        inserted = true;
+      }
+      out += segment.segment;
+      col += visibleWidth(segment.segment);
+    }
+    i += text.length;
+  }
+  if (!inserted) {
+    if (col < column) out += " ".repeat(column - col);
+    out += CURSOR_MARKER;
+  }
+  return out;
+}
+
 export function decorateScreen(
   screen: string[],
   layout: unknown,
   decoration: ScreenDecoration | undefined,
+  options: DecorationOptions = {},
 ): string[] {
   if (!decoration) return screen;
   const found = findTranscriptBox(layout);
@@ -153,7 +199,8 @@ export function decorateScreen(
   );
   if (maxX <= minX || maxY <= minY) return screen;
 
-  const out = [...screen];
+  const hardwareCursor = options.hardwareCursor === true;
+  const out = hardwareCursor ? screen.map(stripMarkers) : [...screen];
   const selectedRows = new Map<number, { start: number; end: number }[]>();
   for (const span of spans) {
     if (span.line < 0 || span.line >= plain.length) continue;
@@ -183,19 +230,32 @@ export function decorateScreen(
   }
 
   const cursorRow = box.rect.y + cursor.line - scrollView.scrollTop;
-  if (
+  const cursorVisible =
     cursorRow >= minY &&
     cursorRow < maxY &&
     cursorRow >= 0 &&
-    cursorRow < out.length
-  ) {
+    cursorRow < out.length;
+  const cursorText = plain[cursor.line] ?? "";
+  const cursorStartCol = columnAt(cursorText, cursor.col);
+
+  if (hardwareCursor) {
+    if (cursorVisible) {
+      const row = out[cursorRow];
+      if (row !== undefined && !isImageRow(row)) {
+        const column = box.rect.x + cursorStartCol;
+        if (column >= minX && column < maxX)
+          out[cursorRow] = insertMarker(row, column);
+      }
+    }
+    return out;
+  }
+
+  if (cursorVisible) {
     const row = out[cursorRow];
     if (row !== undefined && !isImageRow(row)) {
-      const text = plain[cursor.line] ?? "";
-      const startCol = columnAt(text, cursor.col);
-      const width = clusterWidthAt(text, cursor.col);
-      const x1 = Math.max(minX, box.rect.x + startCol);
-      const x2 = Math.min(maxX, box.rect.x + startCol + width);
+      const width = clusterWidthAt(cursorText, cursor.col);
+      const x1 = Math.max(minX, box.rect.x + cursorStartCol);
+      const x2 = Math.min(maxX, box.rect.x + cursorStartCol + width);
       if (x2 > x1) {
         const inSelection =
           selectedRows

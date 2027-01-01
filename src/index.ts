@@ -325,7 +325,15 @@ function startSession(
       const base = original.call(this, screen, nextLayout) as string[];
       const decoration = copyMode.decoration();
       if (!decoration) return base;
-      return decorateScreen(base, nextLayout, decoration);
+      const target = this as { getShowHardwareCursor?: () => boolean };
+      let hardwareCursor = true;
+      try {
+        if (typeof target.getShowHardwareCursor === "function")
+          hardwareCursor = target.getShowHardwareCursor();
+      } catch {
+        hardwareCursor = true;
+      }
+      return decorateScreen(base, nextLayout, decoration, { hardwareCursor });
     };
     try {
       Object.defineProperty(proto, "applySelection", {
