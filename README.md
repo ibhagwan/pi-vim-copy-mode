@@ -54,46 +54,16 @@ hardware cursor positioned on the transcript cell (using the prompt editor's
 cursor configuration); a software underline fallback is used only when
 `showHardwareCursor` is disabled.
 
-**Compatibility safety checks**
+**Limitations**
 
-Copy mode depends on Pi internals that are not a stable public API today
-(`TuiAltScreen.currentLayout`, `applySelection`, cursor markers,
-`Editor.renderTopBorder`/`Editor.renderBottomBorder`, and related hooks). At
-session start the extension checks:
-
-- Pi version: supported range `>=1.8.0 <2.0.0`.
-- Required endpoints: `TuiAltScreen` / `TuiAltScreen.getFocusedComponent` /
-  `TuiAltScreen.hasOverlay` / `TuiAltScreen.prototype.applySelection`,
-  transcript layout (`currentLayout` → primary scroll view →
-  `scrollContentLines`), and `ExtensionUIContext.onTerminalInput`/`setWidget`.
-- Optional endpoints: hardware cursor (`getShowHardwareCursor`,
-  `extractCursorPosition`), `requestImmediateRender`, and editor border APIs.
-
-If a required endpoint is missing or changed, a warning naming the Pi version
-and changed endpoint(s) is shown and copy mode is disabled. If only optional
-endpoints changed, a warning is shown and the affected feature degrades (for
-example software cursor instead of hardware cursor) while copy mode remains
-usable. The same check runs again if a transcript-layout change is only
-discovered when entering copy mode.
-
-**How it works / limitations**
-
-- Pi has no public keyboard-cursor API for the transcript. The extension reads
-  the fullscreen `TuiAltScreen`'s primary `ScrollView` (`currentLayout`) and
-  decorates its rendered rows by wrapping `applySelection`. All private access
-  is validated in `src/transcript.ts` and fails closed: if Pi changes its
-  internals, copy mode reports that it can't read the transcript instead of
-  throwing or touching the prompt.
-- Regular (main-screen) mode is unsupported and warns.
-- The transcript is re-read on every key; streaming/fold changes clamp the
-  cursor and keep it visible.
-- Selection decoration maps UTF-16 engine positions to terminal display
-  columns, handling wide characters, emoji grapheme clusters, and ANSI resets.
-- Copy mode only runs while the prompt editor is focused; an overlay/dialog
-  receives input normally and copy mode resumes when focus returns.
-- The border label position is configurable with `vimCopyMode.indicator`
-  (default `bottom-right`; set it to `bottom-left` to match
-  `vimEditor.indicator`).
+- Requires Pi's fullscreen TUI; regular (main-screen) mode is unsupported and
+  warns.
+- Depends on Pi's fullscreen transcript layout, so a future Pi change may
+  require an update; if the layout cannot be read, copy mode warns instead of
+  affecting the prompt.
+- Copy mode only runs while the prompt editor is focused; overlays and dialogs
+  receive input normally and copy mode resumes when focus returns.
+- Streaming or fold changes while active clamp the cursor and keep it visible.
 
 ## ⌨️ Key bindings
 
@@ -135,9 +105,9 @@ therefore equivalent to `j/k`.
 | `v...y`, `V...y`, `Ctrl-V...y` | Character, line, and block selections |
 
 Copy mode stays active after yanking: Visual ends and returns to NORMAL.
-Yanks use Pi's `copyToClipboard` path (with `pi-vim-editor`'s fallbacks). Text
-copied from styled rows has ANSI sequences stripped and trailing spaces/tabs
-trimmed; linewise yanks include a trailing newline through the clipboard.
+Yanks use Pi's clipboard with `pi-vim-editor`'s fallbacks. Text copied from
+styled rows has ANSI sequences stripped and trailing spaces/tabs trimmed;
+linewise yanks include a trailing newline through the clipboard.
 
 **Scrolling**
 
@@ -147,15 +117,14 @@ trimmed; linewise yanks include a trailing newline through the clipboard.
 | `Ctrl-F` / `Ctrl-B` | Move cursor down/up a page |
 | `H` / `M` / `L` | Move to the top/middle/bottom visible row |
 
-The transcript scrolls to keep the cursor visible. While copy mode is active
-it sets `capturesViewportInput` on the prompt editor so Pi's viewport keys
-defer to copy mode.
+The transcript scrolls to keep the cursor visible. While copy mode is active,
+Pi's viewport keys defer to copy mode.
 
 **Folds**
 
 `zo`, `zc`, `za`, `zR`, and `zM` fold tool output and (for `all`) thinking
-blocks through Pi's existing `getToolsExpanded`/`setToolsExpanded` and
-`app.thinking.toggle` hooks when available. Unsupported folds warn once.
+blocks through Pi's existing folding controls when available. Unsupported
+folds warn once.
 
 **Read-only rules**
 
@@ -164,8 +133,7 @@ Edit commands (`d`, `c`, `x`, `s`, `r`, `i`, `a`, `o`, `R`, `>`, `<`, `p`,
 refused with `Copy mode is read-only; use y to yank.` The cursor, mode, and
 Visual selection are kept. Ex commands (`:`) are refused with a notice.
 
-Pasted input is swallowed; key releases are ignored; unknown special keys are
-consumed.
+Pasted input and unknown special keys are ignored.
 
 ## 🆚 Comparison
 
@@ -185,7 +153,7 @@ on a read-only Vim engine for the transcript.
 | Counts | ✅ | ✅ capped at 9999 |
 | Character find (`f` `F` `t` `T` `;` `,`) | ✅ | ✅ configurable actions |
 | Literal search (`/` `?` `n` `N` `*` `#`) | ✅ | ❌ |
-| Folds | `zo` `zc` `za` `zR` `zM` through Pi's tool/thinking hooks | Configurable fold actions through the shared folding registry |
+| Folds | `zo` `zc` `za` `zR` `zM` through Pi's tool/thinking folding controls | Configurable fold actions through the shared folding registry |
 | Annotations and reactions | ❌ | ✅ |
 | Clipboard | Pi clipboard with OSC 52 fallback | Pi clipboard with OSC 52 fallback |
 | Extra extensions | None (`pi-vim-editor` engine vendored) | `@luan.sh/pi-libtui` bundled; `@luan.sh/pi-xsettings` needed for global entry |
@@ -209,10 +177,7 @@ Copy mode registers exactly one keybinding action, read from
 - String or array of strings is accepted; the first matching key enters.
 - An explicit empty array (`"copy-mode.enter": []`) disables entry.
 - Invalid JSON or an invalid value warns once and falls back to `alt+v`.
-- The file is read on `session_start`; run `/reload` after editing it.
-
-All keys **inside** copy mode are fixed `pi-vim-editor` Vim keys and are not
-remapped through `keybindings.json`.
+- The file is read when a session starts; run `/reload` after editing it.
 
 **Indicator position**
 
@@ -239,9 +204,8 @@ set both sections to the same value:
 }
 ```
 
-The top border preserves Pi's embedded working indicator; the label is inserted
-the same way as `pi-vim-editor` (after the first dash on the left, before the
-last dash on the right).
+The top border preserves Pi's embedded working indicator; the label is placed
+the same way as `pi-vim-editor`.
 
 ## 🙏 Credits
 
@@ -258,9 +222,3 @@ Vendored or adapted files:
 
 `pi-vim-copy-mode` uses the same MIT license as `pi-vim-editor`; see
 [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
-For development, run `bun install`, `bun test`, `bun run typecheck`, and
-`bun run format:check` when `@biomejs/biome` is available. The test suite covers
-the vendored engine, keybinding config, transcript surface validation,
-ANSI/wide-cell decoration, the modal controller, and Pi extension
-wiring/cleanup.
