@@ -1,0 +1,213 @@
+import { expect, test } from "bun:test";
+import {
+  findTranscriptBox,
+  plainLines,
+  readTranscript,
+} from "../src/transcript.ts";
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+const rect = (x: number, y: number, width: number, height: number): Rect => ({
+  x,
+  y,
+  width,
+  height,
+});
+
+type FakeScroll = {
+  scrollTop: number;
+  viewportHeight: number;
+  calls: { row: number; options: unknown }[];
+  scrollTo(row: number, options?: { disableFollow?: boolean }): void;
+};
+
+function fakeScroll(scrollTop = 0, viewportHeight = 10): FakeScroll {
+  const calls: { row: number; options: unknown }[] = [];
+  return {
+    scrollTop,
+    viewportHeight,
+    calls,
+    scrollTo(row, options) {
+      this.scrollTop = row;
+      calls.push({ row, options });
+    },
+  };
+}
+
+function layoutOf(options: {
+  lines?: readonly string[];
+  scroll?: FakeScroll;
+  rect?: Rect;
+  clip?: Rect;
+  extraFirst?: boolean;
+}) {
+  const scroll = options.scroll ?? fakeScroll();
+  const lines = options.lines ?? ["one", "two"];
+  const box = {
+    component: {},
+    rect: options.rect ?? rect(0, 0, 40, 10),
+    clip: options.clip ?? rect(0, 0, 40, 10),
+    scrollView: scroll,
+    scrollContentLines: lines,
+    children: [],
+  };
+  const children = options.extraFirst
+    ? [
+        {
+          component: {},
+          rect: rect(0, 0, 40, 2),
+          clip: rect(0, 0, 40, 2),
+          scrollView: fakeScroll(0, 2),
+          scrollContentLines: ["decoy"],
+          children: [],
+        },
+        box,
+      ]
+    : [box];
+  return {
+    layout: {
+      root: {
+        component: {},
+        rect: rect(0, 0, 40, 24),
+        clip: rect(0, 0, 40, 24),
+        children,
+      },
+      primaryScrollView: scroll,
+    },
+    scroll,
+    box,
+  };
+}
+
+const tuiOf = (layout: unknown, mode = "fullscreen") => ({
+  mode,
+  currentLayout: layout,
+});
+
+test("plainLines strips ANSI, trims trailing spaces/tabs, and keeps indentation", () => {
+  const lines = [
+    "\x1b[31mhello\x1b[0m  \t",
+    "  indented  ",
+    "wide 中文 👩‍💻   ",
+    "\x1b[1m\x1b[0m",
+  ];
+  expect(plainLines(lines)).toEqual([
+    "hello",
+    "  indented",
+    "wide 中文 👩‍💻",
+    "",
+  ]);
+  // Cached per rendered lines array.
+  expect(plainLines(lines)).toBe(plainLines(lines));
+});
+
+test("reads fullscreen transcript lines, viewport, and scrollTo with follow disabled", () => {
+  const { layout, scroll } = layoutOf({
+    lines: ["\x1b[32malpha\x1b[0m  ", "beta  "],
+    scroll: fakeScroll(3, 5),
+  });
+  const got = readTranscript(tuiOf(layout));
+  expect(got.error).toBeUndefined();
+  const view = got.view!;
+  expect(view.styled).toEqual(["\x1b[32malpha\x1b[0m  ", "beta  "]);
+  expect(view.lines).toEqual(["alpha", "beta"]);
+  expect(view.scrollTop).toBe(3);
+  expect(view.viewportHeight).toBe(5);
+  scroll.scrollTop = 1;
+  expect(view.scrollTop).toBe(1);
+  view.scrollTo(7);
+  expect(scroll.calls).toEqual([{ row: 7, options: { disableFollow: true } }]);
+});
+
+test("selects the primary scroll view even when another scroll box comes first", () => {
+  const { layout, scroll } = layoutOf({
+    lines: ["main"],
+    scroll: fakeScroll(0, 8),
+    extraFirst: true,
+  });
+  const found = findTranscriptBox(layout);
+  expect(found?.scrollView).toBe(scroll);
+  expect(found?.lines).toEqual(["main"]);
+  expect(readTranscript(tuiOf(layout)).view?.lines).toEqual(["main"]);
+});
+
+test("reports regular mode separately", () => {
+  const { layout } = layoutOf({});
+  expect(readTranscript(tuiOf(layout, "regular"))).toEqual({
+    error: "regular",
+  });
+});
+
+test.each([
+  ["missing tui", undefined],
+  ["unknown mode", tuiOf(undefined, "print")],
+  ["missing layout", { mode: "fullscreen" }],
+  ["layout without root", { mode: "fullscreen", currentLayout: {} }],
+  [
+    "no matching primary box",
+    tuiOf({
+      ...layoutOf({ extraFirst: true }).layout,
+      primaryScrollView: fakeScroll(),
+    }),
+  ],
+])("reports unavailable for %s", (_name, tui) => {
+  expect(readTranscript(tui)).toEqual({ error: "unsupported" });
+});
+
+test("rejects malformed scroll view declarations", () => {
+  const { layout, box, scroll } = layoutOf({});
+  // A primary scroll view that does not match the box is unsupported.
+  const other = fakeScroll();
+  expect(
+    readTranscript(
+      tuiOf({ ...layout, primaryScrollView: other }),
+    ),
+  ).toEqual({ error: "unsupported" });
+
+  // Invalid lines array.
+  const badLines = {
+    ...layout,
+    root: {
+      ...layout.root,
+      children: [{ ...box, scrollContentLines: ["ok", 3] }],
+    },
+  };
+  expect(readTranscript(tuiOf(badLines))).toEqual({ error: "unsupported" });
+
+  // Invalid viewport dimensions.
+  const badRect = {
+    ...layout,
+    root: {
+      ...layout.root,
+      children: [{ ...box, rect: rect(0, 0, Number.NaN, 10) }],
+    },
+  };
+  expect(readTranscript(tuiOf(badRect))).toEqual({ error: "unsupported" });
+
+  // Invalid scrollTo.
+  const badScroll = { ...scroll, scrollTo: undefined };
+  const badScrollLayout = {
+    ...layout,
+    primaryScrollView: badScroll,
+    root: {
+      ...layout.root,
+      children: [{ ...box, scrollView: badScroll }],
+    },
+  };
+  expect(readTranscript(tuiOf(badScrollLayout))).toEqual({
+    error: "unsupported",
+  });
+});
+
+test("reports an empty transcript", () => {
+  const { layout } = layoutOf({ lines: [] });
+  expect(readTranscript(tuiOf(layout))).toEqual({ error: "empty" });
+});
+
+test("reports unsupported when the transcript viewport is clipped to zero", () => {
+  const { layout } = layoutOf({
+    rect: rect(0, 0, 40, 10),
+    clip: rect(0, 20, 40, 10),
+  });
+  expect(readTranscript(tuiOf(layout))).toEqual({ error: "unsupported" });
+});
