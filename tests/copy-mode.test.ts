@@ -113,6 +113,24 @@ test("enters at the bottom visible row in NORMAL mode and reports status/decorat
   expect(h.activeCalls).toEqual([true]);
 });
 
+test("updates status text only when it changes", () => {
+  const h = setup({ lines: ["alpha beta"] });
+  h.copy.enter();
+  expect(h.statuses).toEqual(["COPY MODE · NORMAL"]);
+  h.press("w");
+  expect(h.statuses).toEqual(["COPY MODE · NORMAL"]);
+  h.press("v");
+  expect(h.statuses).toEqual(["COPY MODE · NORMAL", "COPY MODE · VISUAL"]);
+  h.press("y");
+  expect(h.statuses).toEqual([
+    "COPY MODE · NORMAL",
+    "COPY MODE · VISUAL",
+    "COPY MODE · NORMAL",
+  ]);
+  h.press("q");
+  expect(h.statuses.at(-1)).toBeUndefined();
+});
+
 test("reports entry failure and never activates", () => {
   const h = setup();
   h.setError("Copy mode requires Pi's fullscreen TUI.");

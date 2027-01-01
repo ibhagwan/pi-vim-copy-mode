@@ -222,7 +222,12 @@ function startSession(
       ui.setStatus(STATUS_KEY, text);
     },
     requestRender() {
-      tui?.requestRender();
+      const candidate = tui as unknown as
+        | { requestImmediateRender?: () => void; requestRender?: () => void }
+        | undefined;
+      if (typeof candidate?.requestImmediateRender === "function")
+        candidate.requestImmediateRender();
+      else candidate?.requestRender?.();
     },
     fold(action, all) {
       foldTranscript(action, all);

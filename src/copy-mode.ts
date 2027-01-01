@@ -92,6 +92,7 @@ export class CopyMode {
   private register: Register | undefined;
   private pasting = false;
   private foldWarned = false;
+  private lastStatus: string | undefined;
 
   constructor(private readonly host: CopyModeHost) {}
 
@@ -146,7 +147,10 @@ export class CopyMode {
     this.activeState = false;
     this.state = { mode: "normal", keys: [] };
     this.pasting = false;
-    this.host.setStatus(undefined);
+    if (this.lastStatus !== undefined) {
+      this.lastStatus = undefined;
+      this.host.setStatus(undefined);
+    }
     this.host.onActive(false);
     this.host.requestRender();
   }
@@ -368,15 +372,15 @@ export class CopyMode {
     if (this.cursor.line < top) target = this.cursor.line;
     else if (this.cursor.line >= top + height)
       target = this.cursor.line - height + 1;
-    if (target !== top) {
-      view.scrollTo(Math.max(0, target));
-      this.host.requestRender();
-    }
+    if (target !== top) view.scrollTo(Math.max(0, target));
     this.updateStatus();
     this.host.requestRender();
   }
 
   private updateStatus(): void {
-    this.host.setStatus(this.status());
+    const text = this.status();
+    if (text === this.lastStatus) return;
+    this.lastStatus = text;
+    this.host.setStatus(text);
   }
 }

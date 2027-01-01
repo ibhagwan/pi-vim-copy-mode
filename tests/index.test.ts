@@ -54,6 +54,7 @@ class FakeAltScreen {
   focused: FakeEditor | object;
   overlay = false;
   renders = 0;
+  immediateRenders = 0;
 
   constructor(layout: unknown, focused: FakeEditor | object) {
     this.currentLayout = layout;
@@ -74,6 +75,10 @@ class FakeAltScreen {
 
   requestRender() {
     this.renders++;
+  }
+
+  requestImmediateRender() {
+    this.immediateRenders++;
   }
 }
 
@@ -436,6 +441,19 @@ test("folds thinking blocks through the editor's app.thinking.toggle handler", (
     h.emit("z");
     h.emit("R");
     expect(h.isThinkingHidden()).toBe(false);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("requests immediate renders while copy mode handles keys", () => {
+  const h = harness();
+  try {
+    h.emit("\x1bv");
+    expect(h.tui.immediateRenders).toBeGreaterThan(0);
+    const afterEnter = h.tui.immediateRenders;
+    h.emit("w");
+    expect(h.tui.immediateRenders).toBeGreaterThan(afterEnter);
   } finally {
     h.cleanup();
   }
